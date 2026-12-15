@@ -1,6 +1,6 @@
 # Reviewer notes (paste into the Web Store "Test instructions" field)
 
-**Why you cannot test end to end.** The extension only works on a university student portal (`https://svyasauniversity.dhi-edu.com/svyasa_svyasa/`) that requires a student login. I cannot give out a student account. A demo video of the full flow is here: **[VIDEO URL]**.
+**Why you cannot test end to end.** The extension only works on a university student portal (`https://svyasauniversity.dhi-edu.com/svyasa_svyasa/`) that requires a student login. I cannot give out a student account. A demo video of the extension UI is here: **[VIDEO URL]** (unlisted YouTube, to be added at submission). The video and the store screenshots run the real extension code on a **demo page with invented data**, not on the real portal and not with any student's data.
 
 **What you can check without logging in**
 1. Install the package. The manifest requests only `storage` and runs on the single host path above. No `host_permissions`, no `tabs`, no `web_accessible_resources`, no remote code.
@@ -25,3 +25,5 @@
 6. (0:55-1:05) Click Refresh: note "Re-read: unchanged on this page. Reload…".
 7. (1:05-1:15) Toolbar badge (red count) and hover tooltip; open the popup to show the same verdict.
 8. (1:15-1:25) Open DevTools → Network: show no requests from the extension. End.
+
+The published demo video follows the same flow on a synthetic page: panel, what-if planner, toolbar badge, month and course filtered views (saved numbers not overwritten), stale-data warning, and the two-step "Clear saved data".

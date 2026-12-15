@@ -1,4 +1,4 @@
-# Screenshots to take (you take them; nothing here is generated)
+# Screenshots (superseded: `store/screenshot-1..5.png` are now generated from synthetic data by `tools/demo/`)
 
 Size: **1280x800**, PNG or JPEG, no alpha. Use the real extension on the real portal, but with **synthetic or blurred data**: blur or crop out your name, USN, photo, email and phone, and ideally use a test dataset (edit numbers in DevTools only for the screenshot, never in the stored data). Do not fake the extension UI.
 

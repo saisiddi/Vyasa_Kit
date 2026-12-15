@@ -1,4 +1,4 @@
-# Bunk Calculator for S-VYASA (Unofficial) (Chrome Extension)
+# Vyasa Kit (Unofficial) (Chrome Extension)
 
 > Unofficial student utility. Not affiliated with or endorsed by S-VYASA or the portal provider.
 

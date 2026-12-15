@@ -11,3 +11,6 @@ rm -rf dist && mkdir dist
 zip -q -X "$OUT" "${FILES[@]}"
 unzip -Z1 "$OUT"
 echo "--> $OUT ($(du -h "$OUT" | cut -f1))"
+# Same files, unzipped at a fixed path: "Load unpacked" on dist/unpacked once, then just press reload after each build.
+unzip -q -o "$OUT" -d dist/unpacked
+echo "--> dist/unpacked/ (load this folder; reload after every build)"

@@ -1,5 +1,5 @@
 /* ================================================================
-   S-VYASA Bunk Calculator — shared styles (in-page panel + popup)
+   Vyasa Kit — shared styles (in-page panel + popup)
    Page rules are scoped to #sv-panel / #sv-toggle; content rules to
    .sv-root so they can't clash with the portal. System fonts only.
    Spacing on a 4pt scale. Weights 400/500/600.
@@ -220,3 +220,4 @@
 .sv-clear { padding: 12px 16px 0; }
 .sv-btn-quiet { background: transparent; border: 1px solid var(--sv-muted); color: var(--sv-text); }
 .sv-clear .sv-hint { margin: 8px 0 0; }
+.sv-empty .sv-btn + .sv-btn { margin-top: 12px; }

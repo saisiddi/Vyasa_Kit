@@ -1,4 +1,4 @@
-// background.js — S-VYASA Bunk Calculator Service Worker
+// background.js — Vyasa Kit service worker
 importScripts('shared.js');
 
 // Badge follows the same rule as the headline (svBadge in shared.js). While the portal shows a filtered

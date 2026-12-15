@@ -1,8 +1,8 @@
-# Privacy Policy — Bunk Calculator for S-VYASA (Unofficial)
+# Privacy Policy — Vyasa Kit (Unofficial)
 
 _Last updated: 2026-12-15_
 
-Bunk Calculator for S-VYASA (Unofficial) ("the extension") is an unofficial student tool. **Not affiliated with, endorsed by, or sponsored by S-VYASA University or the operator of its student portal.**
+Vyasa Kit (Unofficial) ("the extension") is an unofficial student tool. **Not affiliated with, endorsed by, or sponsored by S-VYASA University or the operator of its student portal.**
 
 ## What the extension reads
 The extension runs only on pages under `https://svyasauniversity.dhi-edu.com/svyasa_svyasa/`, while you are logged in. On the My Attendance page it reads the attendance chart's data table that is already displayed to you: for each subject, the subject abbreviation, the number of classes held and the number you attended. It also reads the course names in the page's course dropdown, only to show full subject names instead of abbreviations.
@@ -27,7 +27,7 @@ This is kept until you clear it (see "Your control"). It is replaced whenever th
 The saved attendance figures stay in the browser profile after you log out of the portal, and the popup shows them, until you clear them. The extension cannot tell when a different student logs in, so clearing is a manual step. If you share this computer, log out of the portal and click "Clear saved data" in the extension popup when you are done.
 
 ## Your control
-Click **Clear saved data** in the extension popup (two clicks, to confirm). It removes everything the extension saved on this browser and does not change anything on the portal. You can also delete all stored data by uninstalling the extension, or by going to `chrome://extensions` → Bunk Calculator → Details → clearing its data.
+Click **Clear saved data** in the extension popup (two clicks, to confirm). It removes everything the extension saved on this browser and does not change anything on the portal. You can also delete all stored data by uninstalling the extension, or by going to `chrome://extensions` → Vyasa Kit → Details → clearing its data.
 
 ## Changes
 If this policy changes, the updated version will be posted at the same address with a new date.

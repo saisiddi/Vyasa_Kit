@@ -267,7 +267,7 @@ function svVerdictHTML(v, plain = false) {
  */
 function svBadge(input, rule = ATTENDANCE_RULE, opts = {}) {
   const v = svVerdict(input, rule);
-  if (v.kind === 'none') return { text: '', color: '#6b7280', title: 'Bunk Calculator for S-VYASA (Unofficial)' };
+  if (v.kind === 'none') return { text: '', color: '#6b7280', title: 'Vyasa Kit (Unofficial)' };
   const { head, sub } = svVerdictHTML(v, true);
   const note = Number.isFinite(opts.filteredFrom) ? `Filtered view on the portal: showing your last full data from ${svWhen(opts.filteredFrom)}. ` : '';
   const title = `${note}${head}. ${sub}`;

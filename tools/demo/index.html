@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sample attendance page (demo)</title>
+<!-- Demo harness for screenshots and the demo video. Neutral on purpose: not the S-VYASA portal, no real data. -->
+<link rel="stylesheet" href="/panel.css">
+<style>
+  :root { color-scheme: light; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.5 "Noto Sans", "Adwaita Sans", "Liberation Sans", sans-serif; background: #eef1f5; color: #1c2430; }
+  .toolbar { display: none; height: 64px; background: #dfe3ea; border-bottom: 1px solid #c3cad5; align-items: center; padding: 0 16px; gap: 12px; }
+  body.with-toolbar .toolbar { display: flex; }
+  .toolbar .addr { flex: 1; height: 36px; border-radius: 18px; background: #fff; padding: 0 16px; display: flex; align-items: center; color: #4b5565; font-size: 15px; }
+  .toolbar .ext { position: relative; width: 40px; height: 40px; border-radius: 8px; display: grid; place-items: center; }
+  .toolbar .ext img { width: 28px; height: 28px; border-radius: 4px; }
+  .toolbar .badge { position: absolute; right: -4px; bottom: -2px; min-width: 20px; height: 18px; padding: 0 4px; border-radius: 9px; font: 700 12px/18px sans-serif; color: #fff; text-align: center; border: 1.5px solid #dfe3ea; }
+  .toolbar .tip { position: absolute; top: 52px; right: 0; background: #1c2430; color: #fff; padding: 8px 12px; border-radius: 6px; font-size: 14px; width: 340px; z-index: 5; display: none; }
+  .toolbar .tip.on { display: block; }
+  .toolbar .small { font-size: 12px; color: #4b5565; }
+  header.top { background: #fff; border-bottom: 1px solid #d6dbe3; padding: 16px 28px; display: flex; align-items: center; gap: 16px; }
+  header.top h1 { margin: 0; font-size: 22px; }
+  .sample { background: #fff3c4; color: #5c4300; border: 1px solid #e6c85c; border-radius: 12px; padding: 2px 10px; font-size: 13px; font-weight: 600; }
+  main { padding: 24px 28px; max-width: 960px; margin-right: 400px; }
+  .filters { display: flex; gap: 16px; margin-bottom: 20px; }
+  .filters label { display: flex; flex-direction: column; font-size: 13px; color: #4b5565; gap: 4px; }
+  select.w-100 { width: 280px; height: 40px; border: 1px solid #aab3c0; border-radius: 6px; padding: 0 10px; background: #fff; font-size: 15px; }
+  select.text-capitalize { text-transform: capitalize; width: 180px; }
+  .cards { display: flex; gap: 12px; margin-bottom: 20px; flex-wrap: wrap; }
+  .summary-card-item { background: #fff; border: 1px solid #d6dbe3; border-radius: 8px; padding: 10px 16px; min-width: 120px; display: flex; flex-direction: column-reverse; }
+  .summary-card-item .n { font-size: 24px; font-weight: 700; }
+  .summary-card-item .l { font-size: 13px; color: #4b5565; }
+  .chart { background: #fff; border: 1px solid #d6dbe3; border-radius: 8px; padding: 16px; }
+  .bar { display: grid; grid-template-columns: 90px 1fr 120px; gap: 12px; align-items: center; margin: 8px 0; font-size: 14px; }
+  .bar .track { height: 18px; background: #e3e8ef; border-radius: 4px; overflow: hidden; }
+  .bar .fill { height: 100%; background: #6d86b3; }
+  .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  footer.note { margin-top: 20px; font-size: 13px; color: #4b5565; }
+</style>
+</head>
+<body>
+<div class="toolbar" aria-hidden="true">
+  <div class="addr">Sample attendance page · demo · sample data</div>
+  <span class="small">browser toolbar (simulated)</span>
+  <div class="ext" id="ext"><img src="/icons/icon48.png" alt=""><span class="badge" id="badge" hidden></span><div class="tip" id="tip"></div></div>
+</div>
+<header class="top"><h1>Sample attendance page</h1><span class="sample">Sample data</span></header>
+<main>
+  <div class="filters">
+    <label>Course
+      <select class="w-100 dropdown" id="course"></select>
+    </label>
+    <label>Month
+      <select class="w-100 dropdown text-capitalize" id="month"></select>
+    </label>
+  </div>
+  <div class="cards" id="cards"></div>
+  <div class="chart" id="chart"></div>
+  <div aria-label="A tabular representation of the data in the chart." class="vh"><table id="tbl"><thead><tr></tr></thead><tbody></tbody></table></div>
+  <footer class="note">Demo page for the Vyasa Kit store screenshots and video. All subjects and numbers are invented.</footer>
+</main>
+
+<script src="/__stub.js"></script>
+<script>
+// ── invented data: 8 subjects, a mix of above and below 75%, one right on the line ──
+const SUBJECTS = [
+  ['AM', 'Applied Mathematics', 30, 21], ['PF', 'Physics Fundamentals', 28, 22], ['DS', 'Data Structures', 32, 24],
+  ['ES', 'Environmental Studies', 20, 18], ['DT', 'Design Thinking', 26, 19], ['CS', 'Communication Skills', 22, 20],
+  ['BE', 'Basic Electronics', 25, 23], ['YP', 'Yoga Practice', 18, 18],
+];
+const MONTHS = ['december', 'november', 'october', 'september', 'august'];
+const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+function spread(total, parts) { const b = Math.floor(total / parts), r = total % parts; return Array.from({ length: parts }, (_, i) => b + (i < r ? 1 : 0)); }
+// per subject per month {taken, present}; month sums equal the totals
+const PER = {};
+SUBJECTS.forEach(([a, , T, P]) => {
+  const taken = spread(T, MONTHS.length);
+  let left = P; const present = taken.map((t, i) => { const q = Math.min(t, Math.round(P * t / T)); left -= q; return q; });
+  for (let i = 0; left !== 0 && i < 50; i++) { const j = i % present.length; if (left > 0 && present[j] < taken[j]) { present[j]++; left--; } else if (left < 0 && present[j] > 0) { present[j]--; left++; } }
+  PER[a] = MONTHS.map((m, i) => ({ taken: taken[i], present: present[i] }));
+});
+const $ = (id) => document.getElementById(id);
+$('course').innerHTML = '<option value="all">All Courses</option>' + SUBJECTS.map(([a, n]) => `<option value="SYN-${a}">${n}</option>`).join('');
+$('month').innerHTML = '<option value="all">all</option>' + MONTHS.map((m) => `<option value="${m}">${m}</option>`).join('');
+
+function rows() {
+  const c = $('course').value, m = $('month').value;
+  if (c !== 'all') { const a = c.slice(4); return PER[a].map((x, i) => [cap(MONTHS[i]), x.taken, x.present]); }
+  if (m !== 'all') { const i = MONTHS.indexOf(m); return SUBJECTS.map(([a]) => [a, PER[a][i].taken, PER[a][i].present]); }
+  return SUBJECTS.map(([a, , T, P]) => [a, T, P]);
+}
+// the portal re-renders this table in place when a dropdown changes; so does the demo
+function render() {
+  const r = rows();
+  document.querySelector('#tbl thead tr').innerHTML = '<th></th><th># of Classes Taken</th><th># of Classes Present</th>';
+  document.querySelector('#tbl tbody').innerHTML = r.map((x) => `<tr><td>${x[0]}</td><td>${x[1]}</td><td>${x[2]}</td></tr>`).join('');
+  const T = r.reduce((a, x) => a + x[1], 0), P = r.reduce((a, x) => a + x[2], 0);
+  const pct = T ? (Math.round(P * 1000 / T) / 10).toFixed(1) : '0.0'; // rounded like the panel, so the two never disagree on screen
+  $('cards').innerHTML = [[pct + '%', 'Attendance'], [T, 'Taken'], [P, 'Present'], [T - P, 'Absent'], [0, 'Not Applicable']]
+    .map(([n, l]) => `<div class="summary-card-item"><span class="l">${l}</span><span class="n">${n}</span></div>`).join('');
+  $('chart').innerHTML = r.map((x) => `<div class="bar"><span>${x[0]}</span><div class="track"><div class="fill" style="width:${x[1] ? 100 * x[2] / x[1] : 0}%"></div></div><span>${x[2]} of ${x[1]}</span></div>`).join('');
+}
+$('course').addEventListener('change', () => { if ($('course').value !== 'all') $('month').value = 'all'; setTimeout(render, 150); });
+$('month').addEventListener('change', () => setTimeout(render, 150));
+render();
+
+// demo controls used by the capture scripts (not part of the page a user would see)
+window.__demo = {
+  pick(course, month) { $('course').value = course; $('month').value = month; $('course').dispatchEvent(new Event('change', { bubbles: true })); if (course === 'all') { $('month').dispatchEvent(new Event('change', { bubbles: true })); } },
+  setMonth(m) { $('course').value = 'all'; $('month').value = m; $('month').dispatchEvent(new Event('change', { bubbles: true })); },
+  setCourse(c) { $('course').value = c; $('course').dispatchEvent(new Event('change', { bubbles: true })); },
+};
+// toolbar badge: drawn with the REAL svBadge from shared.js, from the stored data (the real service worker does the same)
+function drawBadge() {
+  chrome.storage.local.get(['svyasaAttendance', 'svyasaView'], (r) => {
+    const view = r.svyasaView, from = svViewFiltered(view) && r.svyasaAttendance ? r.svyasaAttendance.scrapedAt : undefined;
+    const b = svBadge(r.svyasaAttendance && r.svyasaAttendance.subjects, ATTENDANCE_RULE, { filteredFrom: from });
+    const el = $('badge'); el.hidden = !b.text; el.textContent = b.text; el.style.background = b.color; $('tip').textContent = b.title;
+  });
+}
+if (new URLSearchParams(location.search).has('toolbar')) document.body.classList.add('with-toolbar');
+</script>
+<!-- the REAL shipped extension files, loaded the way the manifest loads them -->
+<script src="/shared.js"></script>
+<script src="/detect-view.js"></script>
+<script src="/content.js"></script>
+<script>
+chrome.storage.onChanged.addListener((c) => { if (c.svyasaAttendance || c.svyasaView) drawBadge(); });
+setInterval(drawBadge, 1000);
+</script>
+</body>
+</html>

@@ -1,5 +1,5 @@
 /**
- * S-VYASA Bunk Calculator — Content Script (loaded after shared.js)
+ * Vyasa Kit (Unofficial) — Content Script (loaded after shared.js)
  * Reads the hidden Google Charts accessibility table on the attendance page.
  */
 
@@ -197,8 +197,8 @@ function headerHTML(withActions) {
     <header class="sv-header">
       <div class="sv-header-top">
         <div>
-          <h1 class="sv-title">Bunk Calc</h1>
-          <div class="sv-subtitle">S-VYASA University · by Kalmadi Saisiddi</div>
+          <h1 class="sv-title">Vyasa Kit</h1>
+          <div class="sv-subtitle">Unofficial · for the S-VYASA ERP · by Kalmadi Saisiddi</div>
         </div>
         ${withActions
           ? `<div class="sv-header-actions">${sourceChip}
@@ -321,7 +321,7 @@ function createPanel() {
   panelEl = document.createElement('aside');
   panelEl.id = 'sv-panel';
   panelEl.className = 'sv-root';
-  panelEl.setAttribute('aria-label', 'Bunk calculator');
+  panelEl.setAttribute('aria-label', 'Vyasa Kit');
   panelEl.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && isPanelOpen) {
       togglePanel();

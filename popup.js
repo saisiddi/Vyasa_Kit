@@ -1,4 +1,4 @@
-// popup.js — S-VYASA Bunk Calculator popup (loaded after shared.js)
+// popup.js — Vyasa Kit popup (loaded after shared.js)
 
 const PORTAL_URL = 'https://svyasauniversity.dhi-edu.com/svyasa_svyasa/#/attendance-angular/attendance/student/subjectwise';
 const content = document.getElementById('content');
