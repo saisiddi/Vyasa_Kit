@@ -11,20 +11,10 @@ function t(name, fn) { try { fn(); pass++; console.log('ok   ' + name); } catch 
 const eq = (a, b) => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`got ${JSON.stringify(a)} want ${JSON.stringify(b)}`); };
 
 // ── fake DOM ──
-const sel = (texts, at) => ({ options: texts.map((x) => ({ textContent: x })), selectedIndex: at, value: texts[at] });
-const MONTHS = ['all', 'december', 'november'];
-const COURSES = ['All Courses', 'Course Alpha', 'Beta Studies'];
-const cell = (x) => ({ textContent: String(x) });
-function doc({ course, month, labels, cards = [], appHasNoSelects = false }) {
-  const trs = labels.map((l) => ({ querySelector: () => cell(l), querySelectorAll: () => [cell(l), cell(3), cell(2)] }));
-  const table = { querySelectorAll: (s) => (s === 'tbody tr' ? trs : s === 'thead th' ? [cell(''), cell('Taken'), cell('Present')] : []) };
-  const holder = { querySelector: (s) => (s === 'table' ? table : null) };
-  const app = appHasNoSelects ? { querySelectorAll: () => [] } : null;
-  return {
-    querySelector: (s) => (s.startsWith('div[aria-label') ? holder : s === 'app-subject-wise-attendance' ? app : null),
-    querySelectorAll: (s) => (s === 'select' ? [course, month] : s === '.summary-card-item' ? cards.map(cell) : []),
-  };
-}
+const { makeDoc } = require('./fakedom');
+const doc = ({ course, month, labels, appHasNoSelects }) => makeDoc({ course, mode: month, labels, noApp: appHasNoSelects });
+const sel = (_, i) => i; // tests below pass indexes: course 0..2, mode index in the list the portal shows for that course
+const MONTHS = null, COURSES = null;
 const SUBJ = ['AA', 'BB'], MON = ['December', 'November'];
 
 // ── fake clock ──
@@ -39,7 +29,7 @@ function clock() {
 
 t('expected view follows the dropdowns, not the table', () => {
   const E = (c, m) => k.svExpectedView(k.svReadViewState(doc({ course: sel(COURSES, c), month: sel(MONTHS, m), labels: SUBJ })));
-  eq(E(0, 0), 'all'); eq(E(1, 0), 'course-by-month'); eq(E(0, 1), 'month'); eq(E(2, 1), 'course-by-month');
+  eq(E(0, 0), 'all'); eq(E(1, 0), 'course-by-month'); eq(E(0, 1), 'month'); eq(E(2, 1), 'calendar');
   eq(k.svExpectedView(k.svReadViewState({ querySelector: () => null, querySelectorAll: () => [] })), null);
 });
 t('a stale table is not "ready": course picked but the rows are still subjects', () => {

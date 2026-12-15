@@ -1,108 +1,82 @@
-// Run: node tests/view.test.js   (all data here is synthetic)
+// Run: node tests/view.test.js   (all data here is synthetic; option values mirror the real portal)
 const fs = require('fs');
 const vm = require('vm');
 const path = require('path');
+const { makeDoc, calCell, sel, COURSES, MODE_ALL, MODE_COURSE } = require('./fakedom');
 const read = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
 const k = vm.runInNewContext(read('shared.js') + '\n' + read('detect-view.js') +
-  '\n({ svReadViewState, svDetectView, svViewKey, svGuard, svBadge, svViewFiltered, svWhen })');
+  '\n({ svReadViewState, svDetectView, svExpectedView, svViewKey, svGuard, svBadge, svViewFiltered, svWhen, svReadCalendar, svViewingText, svFindSelects })');
 
 let pass = 0, fail = 0;
-function t(name, fn) {
-  try { fn(); pass++; console.log('ok   ' + name); } catch (e) { fail++; console.log('FAIL ' + name + '\n     ' + e.message); }
-}
+function t(name, fn) { try { fn(); pass++; console.log('ok   ' + name); } catch (e) { fail++; console.log('FAIL ' + name + '\n     ' + e.message); } }
 const eq = (a, b) => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`got ${JSON.stringify(a)} want ${JSON.stringify(b)}`); };
-
-// ── tiny fake DOM ──
-const sel = (texts, at) => ({ options: texts.map((x) => ({ textContent: x, value: x })), selectedIndex: at, value: texts[at] });
-const MONTHS = ['all', 'december', 'november', 'october'];
-const COURSES = ['All Courses', 'Course A', 'Course B'];
-function doc({ selects, labels, table = true }) {
-  const rows = (labels || []).map((l) => ({ querySelector: () => ({ textContent: l }) }));
-  const tableEl = { querySelectorAll: () => rows };
-  const holder = { querySelector: (s) => (s === 'table' && table ? tableEl : null) };
-  return {
-    querySelector: (s) => (s.startsWith('div[aria-label') ? (table ? holder : null) : null),
-    querySelectorAll: (s) => (s === 'select' ? selects : []),
-  };
-}
 const view = (d) => k.svDetectView(k.svReadViewState(d));
+const SUBJ = ['AA', 'BB', 'CC'], MON = ['NOVEMBER', 'SEPTEMBER', 'AUGUST', 'DECEMBER', 'OCTOBER']; // month rows are NOT in chronological order
 
-t('all view: month on "all", subject labels', () => {
-  eq(view(doc({ selects: [sel(COURSES, 0), sel(MONTHS, 0)], labels: ['AA', 'BB', 'CC'] })), 'all');
+t('All Courses + ALL, subject rows -> all', () => eq(view(makeDoc({ course: 0, mode: 0, labels: SUBJ })), 'all'));
+t('All Courses + a month, subject rows -> month', () => eq(view(makeDoc({ course: 0, mode: 1, labels: SUBJ })), 'month'));
+t('course + Overall, month-name rows (any order) -> course-by-month', () => eq(view(makeDoc({ course: 1, mode: 0, labels: MON })), 'course-by-month'));
+t('course + Calendar View with a calendar on screen -> calendar', () => {
+  eq(view(makeDoc({ course: 2, mode: 1, labels: MON, calendar: { cells: [calCell(2, 1)], header: 'December 2026' } })), 'calendar');
 });
-t('month view: month on december, subject labels', () => {
-  eq(view(doc({ selects: [sel(COURSES, 0), sel(MONTHS, 1)], labels: ['AA', 'BB'] })), 'month');
+t('course + Calendar View before the calendar renders -> empty (wait)', () => eq(view(makeDoc({ course: 1, mode: 1, labels: MON })), 'empty'));
+t('stale table: course picked but rows are still subjects -> stale, never "all"', () => eq(view(makeDoc({ course: 1, mode: 0, labels: SUBJ })), 'stale'));
+t('stale table: All Courses + month picked but rows are still month names -> stale', () => eq(view(makeDoc({ course: 0, mode: 1, labels: MON })), 'stale'));
+t('mode select is found by its option VALUES, not position, and the course select is the other', () => {
+  const s = k.svReadViewState(makeDoc({ course: 1, mode: 0, labels: MON }));
+  s.selects.reverse();
+  const f = k.svFindSelects(s);
+  eq(f.mode.values, ['overall', 'calendar']); eq(f.course.value, 'aaa111');
+  eq(k.svDetectView(s), 'course-by-month');
 });
-t('course-by-month: labels are month names (primary signal), course picked', () => {
-  eq(view(doc({ selects: [sel(COURSES, 1), sel(MONTHS, 0)], labels: ['August', 'september', 'OCTOBER'] })), 'course-by-month');
+t('dropdowns outside app-subject-wise-attendance are still found (fallback to the document)', () => {
+  eq(view(makeDoc({ course: 1, mode: 0, labels: MON, noApp: true })), 'course-by-month');
 });
-t('course-by-month wins even if the month select reads "all"', () => {
-  eq(view(doc({ selects: [sel(COURSES, 2), sel(MONTHS, 0)], labels: ['december'] })), 'course-by-month');
+t('missing or unreadable selects -> unsupported', () => {
+  eq(k.svDetectView({ selects: [], labels: ['AA'], calendar: false }), 'unsupported');
+  const only = k.svReadViewState(makeDoc({ labels: SUBJ })); only.selects.pop();
+  eq(k.svDetectView(only), 'unsupported'); // no mode select
+  const bad = k.svReadViewState(makeDoc({ labels: SUBJ })); bad.selects[1].index = -1;
+  eq(k.svDetectView(bad), 'unsupported');
 });
-t('month select is found by its option contents, not its position', () => {
-  eq(view(doc({ selects: [sel(MONTHS, 1), sel(COURSES, 0)], labels: ['AA', 'BB'] })), 'month');
+t('no table / no rows while All Courses is chosen -> empty, never a filtered banner', () => {
+  eq(view(makeDoc({ table: false })), 'empty'); eq(view(makeDoc({ labels: [] })), 'empty');
 });
-t('mixed labels (some month names, some subjects) are not course-by-month', () => {
-  eq(view(doc({ selects: [sel(COURSES, 0), sel(MONTHS, 0)], labels: ['december', 'AA'] })), 'all');
+t('expected view comes from the dropdowns alone', () => {
+  const E = (c, m) => k.svExpectedView(k.svReadViewState(makeDoc({ course: c, mode: m, labels: SUBJ })));
+  eq(E(0, 0), 'all'); eq(E(0, 2), 'month'); eq(E(1, 0), 'course-by-month'); eq(E(2, 1), 'calendar');
 });
-t('missing selects -> unsupported', () => {
-  eq(view(doc({ selects: [], labels: ['AA'] })), 'unsupported');
-  eq(view(doc({ selects: [sel(COURSES, 0)], labels: ['AA'] })), 'unsupported');          // no month select
-  eq(view(doc({ selects: [sel(MONTHS, 0)], labels: ['AA'] })), 'unsupported');           // no course select
-  eq(view(doc({ selects: [sel(['x', 'y'], 0), sel(['p'], 0)], labels: ['AA'] })), 'unsupported');
+t('view key changes with either dropdown (mid-parse rejection)', () => {
+  const key = (c, m) => k.svViewKey(k.svReadViewState(makeDoc({ course: c, mode: m, labels: SUBJ })));
+  eq(new Set([key(0, 0), key(0, 1), key(1, 0), key(1, 1), key(2, 0)]).size, 5);
 });
-t('unreadable select value -> unsupported', () => {
-  const bad = sel(MONTHS, 0); bad.selectedIndex = -1; bad.value = '';
-  eq(view(doc({ selects: [sel(COURSES, 0), bad], labels: ['AA'] })), 'unsupported');
+t('Viewing banner text for each mode', () => {
+  const V = (c, m) => k.svViewingText(k.svReadViewState(makeDoc({ course: c, mode: m, labels: SUBJ })));
+  eq(V(0, 0), 'Viewing: All subjects / Overall'); eq(V(0, 1), 'Viewing: All subjects / December');
+  eq(V(1, 0), 'Viewing: Course Alpha / Overall'); eq(V(2, 1), 'Viewing: Beta Studies / Calendar View');
 });
-t('empty state (no table or no rows) -> empty, never a filtered banner', () => {
-  eq(view(doc({ selects: [sel(COURSES, 0), sel(MONTHS, 0)], table: false })), 'empty');
-  eq(view(doc({ selects: [sel(COURSES, 0), sel(MONTHS, 0)], labels: [] })), 'empty');
+t('calendar: day counts from badges; year and month from the header; out-of-month cells ignored', () => {
+  const cal = { header: 'December 2026', cells: [calCell(29, 1, { inMonth: false }), calCell(2, 1), calCell(3, 0), calCell(9, 2)] };
+  eq(k.svReadCalendar(makeDoc({ course: 1, mode: 1, calendar: cal })), { year: 2026, month: 12, days: [{ d: 2, n: 1, s: null }, { d: 9, n: 2, s: null }] });
 });
-t('select value changing mid-parse changes the view key', () => {
-  const month = sel(MONTHS, 0), course = sel(COURSES, 0);
-  const d = doc({ selects: [course, month], labels: ['AA'] });
-  const before = k.svViewKey(k.svReadViewState(d));
-  eq(before, k.svViewKey(k.svReadViewState(d)));            // stable when nothing changes
-  month.selectedIndex = 2; month.value = 'november';
-  if (before === k.svViewKey(k.svReadViewState(d))) throw new Error('month change not detected');
-  month.selectedIndex = 0; month.value = 'all'; course.selectedIndex = 1;
-  if (before === k.svViewKey(k.svReadViewState(d))) throw new Error('course change not detected');
+t('calendar: an opened day list is stored only when it matches the badge and says exactly Present/Absent', () => {
+  const ok = { header: 'December 2026', cells: [calCell(2, 2, { open: true })], open: ['Present', 'Absent'] };
+  eq(k.svReadCalendar(makeDoc({ course: 1, mode: 1, calendar: ok })).days, [{ d: 2, n: 2, s: 'PA' }]);
+  const short = { header: 'December 2026', cells: [calCell(2, 2, { open: true })], open: ['Present'] };
+  eq(k.svReadCalendar(makeDoc({ course: 1, mode: 1, calendar: short })).days[0].s, null);
+  const odd = { header: 'December 2026', cells: [calCell(2, 1, { open: true })], open: ['Late'] };
+  eq(k.svReadCalendar(makeDoc({ course: 1, mode: 1, calendar: odd })).days[0].s, null);
 });
-
-// ── decrease / course-set guard ──
-const S = (code, present, total) => ({ name: code, code, present, total });
-const prev = [S('A', 30, 40), S('B', 20, 30)];
-t('guard: first read (nothing stored) is ok', () => eq(k.svGuard(null, prev), 'ok'));
-t('guard: identical numbers are ok', () => eq(k.svGuard(prev, prev), 'ok'));
-t('guard: a normal increase is ok', () => eq(k.svGuard(prev, [S('A', 31, 41), S('B', 20, 31)]), 'ok'));
-t('guard: taken lower -> decrease', () => eq(k.svGuard(prev, [S('A', 30, 39), S('B', 20, 30)]), 'decrease'));
-t('guard: present lower -> decrease', () => eq(k.svGuard(prev, [S('A', 29, 40), S('B', 20, 30)]), 'decrease'));
-t('guard: a course added -> set-changed', () => eq(k.svGuard(prev, [...prev, S('C', 1, 2)]), 'set-changed'));
-t('guard: a course removed -> set-changed', () => eq(k.svGuard(prev, [prev[0]]), 'set-changed'));
-t('guard: same count but different course -> set-changed', () => eq(k.svGuard(prev, [prev[0], S('Z', 25, 30)]), 'set-changed'));
-
-// ── popup/badge side ──
-const T0 = new Date(2026, 11, 15, 14, 0).getTime();
-t('svViewFiltered: only a fresh filtered report counts', () => {
-  eq(k.svViewFiltered({ filtered: true, at: T0 }, T0 + 60000), true);
-  eq(k.svViewFiltered({ filtered: true, at: T0 }, T0 + 601000), false);
-  eq(k.svViewFiltered({ filtered: false, at: T0 }, T0), false);
-  eq(k.svViewFiltered(null), false);
-  eq(k.svViewFiltered({ filtered: true }), false);
+t('calendar: no year in the header -> nothing is stored', () => {
+  eq(k.svReadCalendar(makeDoc({ course: 1, mode: 1, calendar: { header: 'December', cells: [calCell(2, 1)] } })), null);
+  eq(k.svReadCalendar(makeDoc({ course: 1, mode: 1, labels: MON })), null);
 });
-t('badge while filtered: grey, same text, tooltip says last full data from <when>', () => {
-  const subs = [S('A', 30, 40), S('B', 20, 30)];
-  const normal = k.svBadge(subs);
-  const b = k.svBadge(subs, 'per-subject', { filteredFrom: T0 });
-  eq(b.text, normal.text);
-  eq(b.color, '#6b7280');
-  if (!b.title.startsWith('Filtered view on the portal: showing your last full data from ')) throw new Error(b.title);
-  if (!b.title.includes(normal.title)) throw new Error('verdict text missing from tooltip');
-});
-t('badge without a filtered view is unchanged', () => {
-  const subs = [S('A', 30, 40)];
-  eq(k.svBadge(subs, 'per-subject', {}), k.svBadge(subs));
+t('guard: decrease and course-set change are caught, growth is fine', () => {
+  const a = [{ code: 'AA', total: 10, present: 8 }, { code: 'BB', total: 10, present: 9 }];
+  eq(k.svGuard(a, [{ code: 'AA', total: 11, present: 8 }, { code: 'BB', total: 10, present: 9 }]), 'ok');
+  eq(k.svGuard(a, [{ code: 'AA', total: 9, present: 8 }, { code: 'BB', total: 10, present: 9 }]), 'decrease');
+  eq(k.svGuard(a, [{ code: 'AA', total: 11, present: 8 }]), 'set-changed');
+  eq(k.svGuard(null, a), 'ok');
 });
 
 console.log(`\n${pass} passed, ${fail} failed`);

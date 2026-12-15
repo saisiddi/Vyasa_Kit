@@ -18,21 +18,9 @@ const eq = (a, b) => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Er
 const has = (s, x) => { if (!s.includes(x)) throw new Error(`missing "${x}" in ${s.slice(0, 400)}`); };
 
 // ── fake DOM ──
-const sel = (texts, at) => ({ options: texts.map((x) => ({ textContent: x })), selectedIndex: at, value: texts[at] });
-const MONTHS = ['all', 'december', 'november', 'october'];
-const cell = (x) => ({ textContent: String(x) });
-function doc({ course, month, heads = ['Months', '# of Classes Taken', '# of Classes Present'], rows, cards = [] }) {
-  const trs = rows.map((r) => ({ querySelector: () => cell(r[0]), querySelectorAll: () => r.map(cell) }));
-  const table = { querySelectorAll: (s) => (s === 'thead th' ? heads.map(cell) : s === 'tbody tr' ? trs : []) };
-  const holder = { querySelector: (s) => (s === 'table' ? table : null) };
-  return {
-    querySelector: (s) => (s.startsWith('div[aria-label') ? holder : null),
-    querySelectorAll: (s) => (s === 'select' ? [course, month] : s === '.summary-card-item' ? cards.map(cell) : []),
-  };
-}
-const COURSES = ['All Courses', 'Course Alpha', 'Beta Studies'];
-const courseView = (at, rows) => doc({ course: sel(COURSES, at), month: sel(MONTHS, 0), rows });
-const monthView = (rows, cards) => doc({ course: sel(COURSES, 0), month: sel(MONTHS, 1), heads: ['Months', '# of Classes Taken', '# of Classes Present'], rows, cards });
+const { makeDoc } = require('./fakedom');
+const courseView = (at, rows) => makeDoc({ course: at, mode: 0, rows });
+const monthView = (rows, cards) => makeDoc({ course: 0, mode: 1, rows, cards });
 const MROWS = [['December', 10, 8], ['November', 12, 9], ['October', 7, 7]];
 const stored = (name, code, present, total) => ({ name, code, present, total });
 const SUBS = k.svSanitize([stored('Course Alpha', 'CA', 5, 8), stored('Beta Studies', 'BS', 20, 24), stored('Gamma', 'GA', 9, 10)]);
@@ -63,7 +51,7 @@ t('course view with NO match: name and table, no verdict', () => {
   if (/must attend|Can skip|Attend \d+ more|from your last full read/.test(h)) throw new Error('verdict shown without a match');
 });
 t('course view with TWO possible matches: no verdict', () => {
-  const two = k.svSanitize([stored('Course Alpha', 'CA', 5, 8), stored('Creative Art', 'CA', 18, 20)]);
+  const two = k.svSanitize([stored('Course Alpha', 'CA', 5, 8), stored('Course Alpha', 'CB', 18, 20)]);
   const vd = k.svReadViewData(courseView(1, MROWS));
   const m = k.svMatchSubject(vd.courseName, two);
   eq(m.kind, 'ambiguous');
@@ -90,8 +78,8 @@ t('month view: unparseable cards are simply left out', () => {
   if (k.svViewSectionHTML(vd, null, T0).includes('Month totals')) throw new Error('totals shown without cards');
 });
 t('all view and unsupported views have no section', () => {
-  eq(k.svReadViewData(doc({ course: sel(COURSES, 0), month: sel(MONTHS, 0), rows: [['AA', 4, 3]] })), null);
-  eq(k.svReadViewData(doc({ course: sel(COURSES, 1), month: sel(['x', 'y'], 0), rows: [['AA', 4, 3]] })), null); // month select not found
+  eq(k.svReadViewData(makeDoc({ course: 0, mode: 0, rows: [['AA', 4, 3]] })), null);
+  eq(k.svReadViewData(makeDoc({ course: 1, mode: 1, rows: [['AA', 4, 3]] })), null); // calendar view: no table section
   eq(k.svViewSectionHTML(null, null, T0), '');
 });
 t('switching views: the data follows the dropdown, and the view key changes (re-render + mid-parse check)', () => {

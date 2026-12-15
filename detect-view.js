@@ -1,60 +1,78 @@
 // detect-view.js — which view of My Attendance is on screen, and a guard against suspicious new numbers.
-// Pure (no chrome.* calls); loaded before content.js and by tests. The two <select>s re-render the table in
-// place: a course filter makes a per-month table (row labels are month names, first header still says "Months"),
-// a month filter keeps subject rows but with that month's counts. Only the "all" view may update stored data.
+// Pure (no chrome.* calls); loaded before content.js and by tests.
+// Portal facts (read live 2026-12-16): the page has two native <select>s inside app-subject-wise-attendance.
+//   course select:  "all|All Courses", then "<CODE>|<FULL NAME>".
+//   mode select:    with All Courses: "ALL|all" plus month names (newest first);
+//                   with a course chosen: ONLY "overall|Overall" and "calendar|Calendar View".
+// A course + Overall view is a per-month table (month names as row labels, NOT in chronological order).
+// A course + Calendar View is an angular-calendar month grid. Only All Courses + ALL may write stored data.
 
 const SV_MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
 const svIsMonthName = (t) => SV_MONTHS.includes(String(t).trim().toLowerCase());
+const SV_MODE_VALUES = new Set(['all', 'overall', 'calendar', ...SV_MONTHS]);
 
-function svSelectedText(sel) {
-  const opts = Array.from(sel.options || []);
-  const o = opts[sel.selectedIndex];
-  return String((o && o.textContent) || sel.value || '').trim();
-}
-
-/** Read the facts detectView needs from the page. Small and DOM-only so tests can fake it. */
+/** Read the facts the view logic needs from the page. Small and DOM-only so tests can fake it. */
 function svReadViewState(doc) {
   const root = doc.querySelector('app-subject-wise-attendance') || doc;
   let found = Array.from(root.querySelectorAll('select'));
-  if (!found.length && root !== doc) found = Array.from(doc.querySelectorAll('select')); // dropdowns may sit outside the app element
-  const selects = found.map((sel) => ({
-    index: sel.selectedIndex,
-    value: String(sel.value ?? '').trim().toLowerCase(),
-    text: svSelectedText(sel),
-    selected: svSelectedText(sel).toLowerCase(),
-    options: Array.from(sel.options || []).map((o) => String(o.textContent).trim().toLowerCase()),
-  }));
+  if (!found.length && root !== doc) found = Array.from(doc.querySelectorAll('select')); // never depend on the app element
+  const selects = found.map((sel) => {
+    const opts = Array.from(sel.options || []);
+    const cur = opts[sel.selectedIndex];
+    const text = String((cur && cur.textContent) || '').trim().toLowerCase();
+    return {
+      index: sel.selectedIndex,
+      value: String(sel.value ?? '').trim().toLowerCase(),
+      text,
+      selected: text || String(sel.value ?? '').trim().toLowerCase(),
+      options: opts.map((o) => String(o.textContent).trim().toLowerCase()),
+      values: opts.map((o) => String(o.value ?? '').trim().toLowerCase()),
+      names: opts.map((o) => String(o.textContent).trim()), // original case, for the course's full name
+    };
+  });
   const table = doc.querySelector('div[aria-label="A tabular representation of the data in the chart."]')?.querySelector('table');
   const labels = table
     ? Array.from(table.querySelectorAll('tbody tr')).map((r) => String(r.querySelector('td')?.textContent ?? '').trim()).filter(Boolean)
     : [];
-  return { selects, labels };
+  const calendar = !!doc.querySelector('mwl-calendar-month-view, mwl-calendar-month-cell');
+  return { selects, labels, calendar, chart: !!table };
 }
 
-/** The month select is found by its option contents ("all" plus month names), never by position. */
+/** Mode select = the one whose option VALUES are all mode words (all/overall/calendar/month names); course select = the other. */
 function svFindSelects(state) {
-  const month = state.selects.find((s) => {
-    const rest = s.options.filter((o) => o !== 'all');
-    return s.options.includes('all') && rest.length > 0 && rest.every(svIsMonthName);
-  });
-  const course = state.selects.find((s) => s !== month && s.options.length > 0);
-  return { month, course };
+  const mode = state.selects.find((s) => s.values.length > 0 && s.values.every((v) => SV_MODE_VALUES.has(v)));
+  const course = state.selects.find((s) => s !== mode && s.options.length > 0);
+  return { mode, course, month: mode };
 }
 
-/** -> 'all' | 'month' | 'course-by-month' | 'unsupported' | 'empty' */
+const svIsAllCourses = (course) => course.value === 'all';
+
+/** Which view the two dropdowns ask for, whatever the table currently shows. null when the dropdowns are not found. */
+function svExpectedView(state) {
+  const { mode, course } = svFindSelects(state);
+  if (!mode || !course || course.index < 0 || mode.index < 0) return null;
+  if (!svIsAllCourses(course)) return mode.value === 'calendar' ? 'calendar' : 'course-by-month';
+  return mode.value === 'all' ? 'all' : 'month';
+}
+
+/**
+ * -> 'all' | 'month' | 'course-by-month' | 'calendar'   the table on screen matches the dropdowns
+ *    'stale'   the dropdowns changed but the table has not redrawn yet (e.g. subject rows while a course is chosen)
+ *    'empty'   nothing to read yet     'unsupported'   dropdowns not found
+ */
 function svDetectView(state) {
-  const { month, course } = svFindSelects(state);
-  if (!month || !course || !month.selected) return 'unsupported';
+  const want = svExpectedView(state);
+  if (want === null) return 'unsupported';
+  if (want === 'calendar') return state.calendar ? 'calendar' : 'empty';
   if (state.labels.length === 0) return 'empty';
-  // Primary signal: month names as row labels can only be a per-month table for one course.
-  if (state.labels.every(svIsMonthName)) return 'course-by-month';
-  return month.selected === 'all' ? 'all' : 'month';
+  const monthRows = state.labels.every(svIsMonthName);
+  return (want === 'course-by-month') === monthRows ? want : 'stale';
 }
 
 /** Stable string of both selects' values, to reject a parse if either changed while it ran. */
 function svViewKey(state) {
-  const { month, course } = svFindSelects(state);
-  return JSON.stringify([month && [month.value, month.selected], course && [course.value, course.selected]]);
+  const { mode, course } = svFindSelects(state);
+  return JSON.stringify([mode && [mode.value, mode.text], course && [course.value, course.text]]);
 }
 
 /** Compare a new full read with the stored one. 'ok' | 'decrease' | 'set-changed'. */
@@ -98,7 +116,7 @@ function svParseCards(doc) {
 function svReadViewData(doc, state = svReadViewState(doc)) {
   const view = svDetectView(state);
   if (view !== 'month' && view !== 'course-by-month') return null;
-  const { month, course } = svFindSelects(state);
+  const { mode, course } = svFindSelects(state);
   const table = doc.querySelector('div[aria-label="A tabular representation of the data in the chart."]')?.querySelector('table');
   if (!table) return null;
   const heads = Array.from(table.querySelectorAll('thead th')).map((th) => String(th.textContent).trim().toLowerCase());
@@ -119,23 +137,18 @@ function svReadViewData(doc, state = svReadViewState(doc)) {
   const cap = (s) => String(s).charAt(0).toUpperCase() + String(s).slice(1);
   return {
     view,
-    courseName: view === 'course-by-month' ? course.text : '',
-    monthName: view === 'month' ? cap(month.text) : '',
+    courseName: view === 'course-by-month' ? course.names[course.index] || '' : '',
+    monthName: view === 'month' ? cap(mode.text) : '',
     rows,
     cards: view === 'month' ? svParseCards(doc) : null,
   };
 }
 
-/** Match a course-select option text to ONE stored subject (same abbreviation idea as the page's name map). */
-function svMatchSubject(text, subs) {
-  const t = String(text || '').trim();
+/** Match the selected course's FULL NAME to ONE stored subject by exact (case-insensitive) name. Never guesses from initials. */
+function svMatchSubject(fullName, subs) {
+  const t = String(fullName || '').trim().toLowerCase();
   if (!t || !Array.isArray(subs)) return { kind: 'none' };
-  const words = t.split(/\s+/);
-  const keys = new Set([
-    words.filter((w) => w.length > 2).map((w) => w[0].toUpperCase()).join('').slice(0, 6),
-    words.map((w) => w[0]).join('').toUpperCase(),
-  ].filter(Boolean));
-  const hits = subs.filter((s) => s.name.toLowerCase() === t.toLowerCase() || keys.has(String(s.code || '').toUpperCase()));
+  const hits = subs.filter((s) => String(s.name || '').trim().toLowerCase() === t);
   return hits.length === 1 ? { kind: 'unique', sub: hits[0] } : { kind: hits.length ? 'ambiguous' : 'none' };
 }
 
@@ -143,21 +156,12 @@ function svMatchSubject(text, subs) {
 // The dropdowns re-render the table in place and the portal can take seconds. So: read until two consecutive reads match
 // AND the table is the one the dropdowns ask for, instead of waiting a fixed time.
 
-/** Which view the two dropdowns ask for, whatever the table currently shows. null if the dropdowns are not found. */
-function svExpectedView(state) {
-  const { month, course } = svFindSelects(state);
-  if (!month || !course || !month.selected) return null;
-  const isAll = (s) => s.index === 0 || s.value === 'all' || /^all\b/i.test(s.text);
-  if (!isAll(course)) return 'course-by-month';
-  return isAll(month) ? 'all' : 'month';
-}
-
 /** Everything a stable read must agree on: dropdown values, table rows and counts, card values. */
 function svSignature(doc, state = svReadViewState(doc)) {
   const table = doc.querySelector('div[aria-label="A tabular representation of the data in the chart."]')?.querySelector('table');
   const rows = table ? Array.from(table.querySelectorAll('tbody tr')).map((tr) => Array.from(tr.querySelectorAll('td')).map((td) => String(td.textContent).trim()).join('|')) : [];
   const cards = Array.from(doc.querySelectorAll('.summary-card-item')).map((c) => String(c.textContent || '').replace(/\s+/g, ' ').trim());
-  return JSON.stringify([svViewKey(state), rows, cards]);
+  return JSON.stringify([svViewKey(state), rows, cards, state.calendar ? svReadCalendar(doc) : null]);
 }
 
 /** True when the table on screen is the one the dropdowns ask for (or the dropdowns do not exist: nothing to wait for). */
@@ -166,13 +170,13 @@ function svViewReady(doc, state = svReadViewState(doc)) {
   return expected === null || svDetectView(state) === expected;
 }
 
-/** "Viewing: Applied Mathematics / Overall". null when the dropdowns are not found. */
+/** "Viewing: <course> / <mode>", e.g. "Viewing: All subjects / Overall". null when the dropdowns are not found. */
 function svViewingText(state) {
-  const { month, course } = svFindSelects(state);
-  if (!month || !course) return null;
-  const isAll = (s) => s.index === 0 || s.value === 'all' || /^all\b/i.test(s.text);
-  const c = isAll(course) ? 'All subjects' : course.text;
-  const m = isAll(month) ? 'Overall' : month.text.charAt(0).toUpperCase() + month.text.slice(1);
+  const { mode, course } = svFindSelects(state);
+  if (!mode || !course) return null;
+  const cap = (x) => x.charAt(0).toUpperCase() + x.slice(1);
+  const c = svIsAllCourses(course) ? 'All subjects' : course.names[course.index] || course.text;
+  const m = mode.value === 'all' || mode.value === 'overall' ? 'Overall' : cap(mode.names[mode.index] || mode.text);
   return `Viewing: ${c} / ${m}`;
 }
 
@@ -203,4 +207,35 @@ function svCreateSettler({ sig, ready, setT = setTimeout, now = Date.now, interv
     };
     tick();
   };
+}
+
+// ── Calendar View (passive, v1.2) ──────────────────────────────────
+// Course + Calendar View is an angular-calendar month grid: each day with classes has `.cal-day-badge` (the number of
+// classes that day); a day the student has clicked open lists one `.cal-event-title` per class, "Present" or "Absent".
+// We only read what is rendered; we never click anything.
+const SV_MONTH_YEAR = new RegExp('^(' + SV_MONTHS.join('|') + ')\\s+(\\d{4})$', 'i');
+
+/** {year, month (1-12), days:[{d, n, s}]} for the month on screen, or null. `s` = "PAA" style status string, only when the day's list is open and matches the badge. */
+function svReadCalendar(doc) {
+  const cells = Array.from(doc.querySelectorAll('mwl-calendar-month-cell'));
+  if (!cells.length) return null;
+  let ym = null;
+  for (const el of Array.from(doc.querySelectorAll('h1,h2,h3,h4,h5,h6,span,div,p'))) {
+    if (el.children && el.children.length) continue;
+    const m = SV_MONTH_YEAR.exec(String(el.textContent || '').replace(/\s+/g, ' ').trim());
+    if (m) { ym = { year: parseInt(m[2], 10), month: SV_MONTHS.indexOf(m[1].toLowerCase()) + 1 }; break; }
+  }
+  if (!ym) return null; // no year on screen: cannot date the days, so store nothing
+  const statuses = Array.from(doc.querySelectorAll('.cal-open-day-events .cal-event-title')).map((e) => String(e.textContent || '').trim());
+  const days = [];
+  for (const c of cells) {
+    if (!c.classList.contains('cal-in-month') || !c.classList.contains('cal-has-events')) continue;
+    const d = parseInt(c.querySelector('.cal-day-number')?.textContent, 10);
+    const n = parseInt(c.querySelector('.cal-day-badge')?.textContent, 10);
+    if (!(d >= 1 && d <= 31) || !(n >= 1 && n <= 12)) continue;
+    let s = null;
+    if (c.classList.contains('cal-open') && statuses.length === n && statuses.every((x) => x === 'Present' || x === 'Absent')) s = statuses.map((x) => x[0]).join('');
+    days.push({ d, n, s });
+  }
+  return { ...ym, days };
 }
