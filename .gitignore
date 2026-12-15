@@ -1,0 +1,5 @@
+research/
+dist/
+node_modules/
+.env*
+private/

@@ -1,0 +1,45 @@
+# Manual test checklist (live portal)
+
+Nothing here has been run against the live S-VYASA portal yet.
+
+## Bug 1: open what-if row must survive a re-render
+1. Open My Attendance with the panel visible. Tap a subject to open its planner and press "+" twice (3 classes).
+2. Click the panel's Refresh button. Expected: the row stays open and still says 3 classes.
+3. Switch the portal's month/course dropdown and back so the numbers re-read. Expected: same row still open; panel scroll position unchanged.
+4. Wait 2+ minutes with the page open. Expected: nothing collapses by itself.
+5. Open the popup while a row is open in the popup; trigger a change (visit the portal in another tab). Expected: the popup row keeps its state.
+
+## v1.1.5: filtered views and suspicious numbers (not yet checked on the live portal)
+Automated: `node tests/verdict.test.js` and `node tests/view.test.js` (synthetic HTML only).
+1. On My Attendance with both dropdowns on "all": the panel shows your numbers with "Live". Note the "read at" time.
+2. Pick a **course** in the course dropdown (table becomes per-month). Expected: panel shows "Filtered view: showing your last full data from <time>", the verdict is dimmed, the stored numbers do not change. Open the popup: same notice, dimmed verdict, button says "Refresh in portal". Hover the toolbar badge: grey, tooltip starts "Filtered view on the portal…".
+3. Back to "all courses": notice disappears, verdict normal, badge coloured again.
+4. Pick a **month** (course on all). Expected: the same notice and no change to stored data.
+5. Change a dropdown while the page is still loading: nothing wrong should be stored (a parse is rejected if a dropdown changed during it).
+6. Close the portal tab while a filtered view is showing. Expected: the popup clears the notice within about 10 minutes, or at once if the page's unload write succeeds.
+7. Decrease guard: in DevTools edit the stored `svyasaAttendance` so one subject's `present` is higher than the page, then reload the portal page. Expected: panel asks "These numbers look different from your last read (a correction, or a different student). Use the new numbers?"; nothing is replaced until you press the button; the verdict is dimmed until you do.
+8. Same with a subject added or removed in storage (course-set change).
+
+## v1.1.6: Clear saved data (not yet checked on the live portal)
+Automated: `node tests/clear.test.js` (fake `chrome.storage`, fake timers).
+1. With data showing, open the popup. Below the data there is a "Clear saved data" button and the note about shared computers.
+2. Click it once: it reads "Click again to confirm". Wait 5 seconds: it reverts to "Clear saved data" and nothing is cleared.
+3. Click twice within 5 seconds. Expected: popup shows "No saved data. Open your attendance page to read it again."; the toolbar badge empties and its tooltip resets.
+4. With the portal page still open: the in-page panel shows the same empty state and a "Read this page again" button. It stays empty (the chart is on screen, but nothing is saved again).
+5. Wait over a minute and change the dropdowns: still empty, nothing saved (check `chrome.storage.local` in the service-worker console: `svyasaAttendance` and `svyasaView` absent).
+6. Click "Read this page again" (or reload the page): numbers are read and saved again, popup and badge repopulate.
+7. Two portal tabs open: clear from the popup; both panels go empty.
+8. Shared-computer flow: student A clears, logs out; student B logs in and opens My Attendance: only B's numbers appear.
+
+## v1.1.7: version label and the panel "Clear saved data" control (not yet checked on the live portal)
+Automated: `node tests/clear.test.js`.
+1. The panel footer and the popup footer end with the installed version (for example "v1.1.7"); after bumping the manifest it changes with no code edit.
+2. Scroll to the bottom of the in-page panel (with data showing): a "Clear saved data" button and the note "Clears this extension's saved data on this browser only. If you share this computer, log out and clear it when done."
+3. Click once: "Click again to confirm"; wait 5 s: it reverts and nothing is cleared.
+4. Click twice within 5 s: the panel shows "No saved data. Open your attendance page to read it again." with "Read this page again" and "Open My Attendance". The popup (open it) and the badge are empty too.
+5. Leave the portal open, change the dropdowns, wait over a minute: still empty; `svyasaAttendance` and `svyasaView` stay absent in `chrome.storage.local`.
+6. "Read this page again" (or reload): numbers return in the panel, popup and badge.
+7. Clear from the popup instead: the panel goes empty the same way.
+
+## Open, not fixed
+- **Stale data after a user switch** (Prompt 4, bug 2): only partly covered. The decrease/course-set guard asks before replacing, but a different student whose numbers are all higher is replaced silently, and the popup and badge show the previous student's data until the portal page is read. Needs the account-identity capture.

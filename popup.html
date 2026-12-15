@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bunk Calculator for S-VYASA (Unofficial)</title>
+  <link rel="stylesheet" href="panel.css" />
+  <style>
+    body { width: 380px; max-height: 600px; overflow-y: auto; background: #120d0e; scrollbar-width: thin; scrollbar-color: #33272a #120d0e; }
+    .sv-header { position: static; }
+  </style>
+</head>
+<body class="sv-root">
+  <header class="sv-header">
+    <div class="sv-header-top">
+      <div>
+        <h1 class="sv-title">Bunk Calc</h1>
+        <div class="sv-subtitle">S-VYASA University · by Kalmadi Saisiddi</div>
+      </div>
+      <button class="sv-btn" id="open-portal" type="button">Open portal</button>
+    </div>
+    <div class="sv-header-meta" id="updated" role="status" aria-live="polite"></div>
+  </header>
+
+  <main id="content" aria-busy="true">
+    <div class="sv-empty">
+      <h2 class="sv-empty-title">Loading…</h2>
+    </div>
+  </main>
+
+  <section class="sv-clear" aria-label="Clear saved data">
+    <button class="sv-btn sv-btn-quiet" id="clear-data" type="button"></button>
+    <p class="sv-hint" id="clear-note"></p>
+  </section>
+
+  <footer class="sv-footer" id="version-footer">Unofficial · not affiliated with S-VYASA</footer>
+
+  <script src="shared.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>
