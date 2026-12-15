@@ -92,6 +92,15 @@ t('a change after a slow one restarts the wait (new timeout window)', () => {
   const log = run(5000, () => 'table', [0, 4000]);
   eq(log.map((l) => [l[0], l[1]]), [['stable', 1]]);
 });
+t('unrelated page changes that restart the read do not cancel or extend a pending wait', () => {
+  const c = clock(); const log = [];
+  const settler = k.svCreateSettler({ sig: () => 'x', ready: () => false, setT: c.setT, now: c.now });
+  const since = 0;
+  settler(() => log.push('stable'), () => log.push(['fail', c.now()]), since);
+  for (let at = 1000; at <= 9000; at += 1000) c.setT(() => settler(() => log.push('stable'), () => log.push(['fail', c.now()]), since), at); // a mutation every second
+  c.run(20000);
+  eq(log.length, 1); eq(log[0][0], 'fail'); if (log[0][1] < 10000 || log[0][1] > 11000) throw new Error('failed at ' + log[0][1]);
+});
 t('the viewing banner text, including all-subjects and overall', () => {
   const V = (c, m) => k.svViewingText(k.svReadViewState(doc({ course: sel(COURSES, c), month: sel(MONTHS, m), labels: SUBJ })));
   eq(V(0, 0), 'Viewing: All subjects / Overall'); eq(V(1, 0), 'Viewing: Course Alpha / Overall'); eq(V(0, 1), 'Viewing: All subjects / December');

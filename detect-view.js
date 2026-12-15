@@ -187,9 +187,10 @@ function svDetailsText({ version, view, rows, match }) {
  */
 function svCreateSettler({ sig, ready, setT = setTimeout, now = Date.now, interval = 250, timeout = 10000 }) {
   let token = 0;
-  return function start(onStable, onFail) {
+  // `since`: when the wait began, so a restart caused by unrelated page changes does not extend the deadline
+  return function start(onStable, onFail, since) {
     const mine = ++token;
-    const t0 = now();
+    const t0 = since === undefined ? now() : since;
     let prev = null;
     const tick = () => {
       if (mine !== token) return; // a newer change replaced this one

@@ -159,12 +159,14 @@ function setView(view, vd = null) {
 
 // Read until stable (two matching reads of the table the dropdowns ask for), then scan. `loud`: the student changed a dropdown.
 const settler = svCreateSettler({ sig: () => svSignature(document), ready: () => svViewReady(document) });
+let loudSince = null; // when the student's last dropdown change began waiting; unrelated page mutations must not cancel or extend it
 function settleScan(loud) {
   if (clearGate.isBlocked()) return;
-  if (loud) { reading = 'reading'; renderPanel(); }
+  if (loud) { loudSince = Date.now(); reading = 'reading'; renderPanel(); }
   settler(
-    () => { const was = reading; reading = null; scanNow(); if (was) renderPanel(); },
-    () => { if (loud) { reading = 'failed'; renderPanel(); } },
+    () => { const was = loudSince !== null; loudSince = null; reading = null; scanNow(); if (was) renderPanel(); },
+    () => { if (loudSince !== null) { loudSince = null; reading = 'failed'; renderPanel(); } },
+    loudSince === null ? undefined : loudSince,
   );
 }
 
