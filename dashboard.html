@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="color-scheme" content="light dark" />
+  <title>Vyasa Kit (Unofficial): dashboard</title>
+  <link rel="stylesheet" href="panel.css" />
+  <link rel="stylesheet" href="dashboard.css" />
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="top">
+    <div>
+      <h1>Vyasa Kit <span class="u">(Unofficial)</span></h1>
+      <p class="sub">Your attendance and scores, kept on this device only. Not affiliated with S-VYASA.</p>
+    </div>
+    <p class="meta" id="meta" role="status"></p>
+  </header>
+
+  <nav class="jump" aria-label="Sections">
+    <a href="#health">Attendance</a><a href="#changes">Recent changes</a><a href="#calendar">Calendar record</a><a href="#marks">Internal marks</a><a href="#results">Results</a>
+  </nav>
+
+  <main id="main">
+    <section id="health" aria-labelledby="h-health"><h2 id="h-health">Attendance health</h2><div class="slot" id="health-body"></div></section>
+    <section id="changes" aria-labelledby="h-changes"><h2 id="h-changes">Recent changes <span class="tag">inferred from your visits</span></h2><div class="slot" id="changes-body"></div></section>
+    <section id="calendar" aria-labelledby="h-cal"><h2 id="h-cal">Calendar record <span class="tag">seen on portal</span></h2><div class="slot" id="calendar-body"></div></section>
+    <section id="marks" aria-labelledby="h-marks"><h2 id="h-marks">Internal marks <span class="tag">CIA Overall page</span></h2><div class="slot" id="marks-body"></div></section>
+    <section id="results" aria-labelledby="h-res"><h2 id="h-res">Results <span class="tag">University Exam page</span></h2><div class="slot" id="results-body"></div></section>
+  </main>
+
+  <footer class="foot">Everything here was read from pages you opened yourself and is stored on this device. Clear it from the panel or the toolbar popup. The portal's My Attendance page is the official source.</footer>
+
+  <script src="shared.js"></script>
+  <script src="detect-view.js"></script>
+  <script src="ledger.js"></script>
+  <script src="scores.js"></script>
+  <script src="dashboard.js"></script>
+</body>
+</html>

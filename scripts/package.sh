@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 VERSION=$(node -p "require('./manifest.json').version")
 OUT="dist/bunk-calculator-${VERSION}.zip"
-FILES=(manifest.json background.js content.js shared.js detect-view.js popup.html popup.js panel.css
+FILES=(manifest.json background.js content.js shared.js detect-view.js ledger.js scores.js popup.html popup.js panel.css dashboard.html dashboard.js dashboard.css
        icons/icon16.png icons/icon32.png icons/icon48.png icons/icon128.png)
 for f in "${FILES[@]}"; do [ -f "$f" ] || { echo "missing $f" >&2; exit 1; }; done
 rm -rf dist && mkdir dist

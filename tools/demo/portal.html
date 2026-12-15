@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><title>Synthetic portal (test page)</title><link rel="stylesheet" href="/panel.css">
+<!-- Test harness only. Mimics the DOM FACTS read from the real portal on 2026-12-16 (structure only; every name and number is invented). -->
+<style>body{font:14px sans-serif;margin:0;padding-right:400px}.vh{position:absolute;width:1px;height:1px;overflow:hidden}.cal-cell{display:inline-block;width:80px;height:48px;border:1px solid #ccc;cursor:pointer}.cal-open{background:#ddd}.cal-day-badge{background:orange;border-radius:50%;padding:0 4px}</style></head>
+<body>
+<header><nav><div class="header-item-list"><button class="header-item"><span class="role-menu" id="who">Sample Student [ STUDENT ]</span></button></div></nav></header>
+<app-subject-wise-attendance>
+  <select class="w-100 dropdown ng-pristine" id="course"></select>
+  <select class="w-100 dropdown text-capitalize ng-valid" id="mode"></select>
+  <div id="cards"></div>
+  <div id="calwrap"></div>
+  <div aria-label="A tabular representation of the data in the chart." class="vh"><table><thead><tr><th>Months</th><th># of Classes Taken</th><th># of Classes Present</th></tr></thead><tbody id="tb"></tbody></table></div>
+</app-subject-wise-attendance>
+<script src="/__stub.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const COURSES = [['AAA111', 'SAMPLE COURSE ONE', 'SCO'], ['BBB222', 'SAMPLE COURSE TWO', 'SCT'], ['CCC333', 'DEMO LAB', 'DL']];
+const TOTALS = { SCO: [30, 21], SCT: [28, 22], DL: [20, 18] };
+const MONTHS = ['december', 'november', 'october', 'september', 'august'];
+const MONTH_ROWS = ['NOVEMBER', 'SEPTEMBER', 'AUGUST', 'DECEMBER', 'OCTOBER']; // the real page is not chronological
+const DAYS = { 12: [[2, 'A'], [8, 'P'], [9, 'PP'], [14, 'P']], 11: [[3, 'P'], [4, 'PA']] };
+const Q = new URLSearchParams(location.search);
+window.__delay = +Q.get('delay') || 100; window.__shift = +Q.get('shift') || 0; window.__na = +Q.get('na') || 0; // shift adds classes to every course (a "new visit")
+if (Q.get('who')) $('who').textContent = Q.get('who') + ' [ STUDENT ]';
+const state = { cy: 2026, cm: 12, open: null };
+$('course').innerHTML = '<option value="all">All Courses</option>' + COURSES.map(([c, n]) => `<option value="${c}">${n}</option>`).join('');
+function setModes() {
+  const all = $('course').value === 'all', prev = $('mode').value;
+  $('mode').innerHTML = all ? '<option value="ALL">all</option>' + MONTHS.map((m) => `<option value="${m.toUpperCase()}">${m}</option>`).join('') : '<option value="overall">Overall</option><option value="calendar">Calendar View</option>';
+  if ([...$('mode').options].some((o) => o.value === prev)) $('mode').value = prev;
+}
+function render() {
+  const c = $('course').value, m = $('mode').value, tb = $('tb'); let rows;
+  if (c === 'all') rows = COURSES.map(([, , a]) => [a, TOTALS[a][0] + window.__shift, TOTALS[a][1] + window.__shift]);
+  else rows = MONTH_ROWS.map((n, i) => [n, 6 + i, 4 + i]);
+  tb.innerHTML = rows.map((r) => `<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td></tr>`).join('');
+  const T = rows.reduce((a, r) => a + r[1], 0), P = rows.reduce((a, r) => a + r[2], 0);
+  $('cards').innerHTML = [[Math.floor(P * 100 / T) + '%', 'Attendance %'], [T, '# of Classes Taken'], [P, '# of Classes Present'], [T - P, '# of Classes Absent'], [window.__na || 0, '# of Classes Not Applicable']].map(([n, l]) => `<div class="summary-card-item"><span>${n}</span><span>${l}</span></div>`).join('');
+  $('calwrap').innerHTML = '';
+  if (c !== 'all' && m === 'calendar') drawCal();
+}
+function drawCal() {
+  const first = new Date(state.cy, state.cm - 1, 1).getDay(), n = new Date(state.cy, state.cm, 0).getDate(), ev = Object.fromEntries(DAYS[state.cm] || []);
+  let h = `<mwl-calendar-month-view><div><h3>${['', 'January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'][state.cm]} ${state.cy}</h3></div><div class="cal-month-view">`;
+  for (let i = 0; i < first; i++) h += '<mwl-calendar-month-cell class="cal-cell cal-day-cell cal-past cal-out-month"><div class="cal-cell-top"><span class="cal-day-number">0</span></div></mwl-calendar-month-cell>';
+  for (let d = 1; d <= n; d++) {
+    const e = ev[d], open = state.open === d;
+    h += `<mwl-calendar-month-cell data-d="${d}" class="cal-cell cal-day-cell cal-past cal-in-month${e ? ' cal-has-events' : ''}${open ? ' cal-open' : ''}"><div class="cal-cell-top">${e ? `<span class="cal-day-badge">${e.length}</span>` : ''}<span class="cal-day-number">${d}</span></div>${e ? '<div class="cal-events"><div class="cal-event"></div></div>' : ''}</mwl-calendar-month-cell>`;
+    if (open && e) h += `<div class="cal-open-day-events">${[...e].map((x) => `<div><span class="cal-event"></span><mwl-calendar-event-title><span class="cal-event-title">${x === 'P' ? 'Present' : 'Absent'}</span></mwl-calendar-event-title></div>`).join('')}</div>`;
+  }
+  $('calwrap').innerHTML = h + '</div></mwl-calendar-month-view>';
+  $('calwrap').querySelectorAll('mwl-calendar-month-cell[data-d]').forEach((c) => c.addEventListener('click', () => { state.open = state.open === +c.dataset.d ? null : +c.dataset.d; drawCal(); }));
+}
+const later = () => setTimeout(render, window.__delay);
+$('course').addEventListener('change', () => { setModes(); later(); });
+$('mode').addEventListener('change', later);
+window.__who = (n) => { $('who').textContent = n + ' [ STUDENT ]'; };
+window.__month = (y, m) => { state.cy = y; state.cm = m; state.open = null; drawCal(); };
+setModes(); render();
+</script>
+<script src="/shared.js"></script><script src="/detect-view.js"></script><script src="/ledger.js"></script><script src="/scores.js"></script><script src="/content.js"></script>
+</body></html>

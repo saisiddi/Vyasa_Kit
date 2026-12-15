@@ -19,7 +19,7 @@ export function startServer(port = 8765) {
     const file = path.join(root, p);
     if (!file.startsWith(root) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.writeHead(404); return res.end('not found'); }
     let body = fs.readFileSync(file);
-    if (p === '/popup.html') body = Buffer.from(body.toString().replace('<script src="shared.js">', '<script src="/__stub.js"></script>\n  <script src="shared.js">'));
+    if (p === '/popup.html' || p === '/dashboard.html') body = Buffer.from(body.toString().replace('<script src="shared.js">', '<script src="/__stub.js"></script>\n  <script src="shared.js">'));
     res.writeHead(200, { 'content-type': TYPES[path.extname(file)] || 'application/octet-stream', 'cache-control': 'no-store' });
     res.end(body);
   });
