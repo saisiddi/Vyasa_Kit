@@ -52,5 +52,16 @@ Automated: `node tests/viewsections.test.js` (synthetic fake DOM). Rules unchang
 7. Open a what-if row, then change the dropdown: the row stays open with its class count.
 8. Month cards: confirm the month totals line matches the cards on the page; if the cards use other wording the line is simply absent.
 
+## v1.1.9: the panel waits for the page to finish redrawing (not yet checked on the live portal)
+Automated: `node tests/settle.test.js`. How to load: run `scripts/package.sh`, then in `chrome://extensions` use **Load unpacked** on `dist/unpacked` once. After every later build just press that extension's reload button, then F5 on the portal.
+1. Scroll to the bottom of the panel: the footer shows the version (`v1.1.9`). If it shows an older version, the old build is still loaded.
+2. Open My Attendance. At the top of the panel: "Viewing: All subjects / Overall".
+3. Pick a course. Immediately: "Reading selected view…". Within a few seconds: "Viewing: <course> / Overall", the "Filtered view" notice and the "Selected subject" section. Pick a month: "Viewing: All subjects / <Month>" and the month section.
+4. Slow redraw: the portal can take several seconds; the panel keeps "Reading selected view…" until the table matches the dropdowns, then updates. If nothing settles in 10 seconds: "Could not read this view. Press F5 and try again."
+5. Change dropdowns quickly several times: the panel ends on the last selection.
+6. Footer "Details" (collapsed): `v1.1.9 · view: course-by-month · table rows: N · matched subject: KEY or no match`. Please send me this line for the course that failed before.
+7. If the banner says "Viewing: unsupported view (dropdowns not found)" on the attendance page, the page's dropdowns are not found by the extension: send the Details line and say what the dropdowns look like.
+8. Only All subjects / Overall changes what the popup and badge show (unchanged rule).
+
 ## Open, not fixed
 - **Stale data after a user switch** (Prompt 4, bug 2): only partly covered. The decrease/course-set guard asks before replacing, but a different student whose numbers are all higher is replaced silently, and the popup and badge show the previous student's data until the portal page is read. Needs the account-identity capture.

@@ -15,7 +15,10 @@ function svSelectedText(sel) {
 /** Read the facts detectView needs from the page. Small and DOM-only so tests can fake it. */
 function svReadViewState(doc) {
   const root = doc.querySelector('app-subject-wise-attendance') || doc;
-  const selects = Array.from(root.querySelectorAll('select')).map((sel) => ({
+  let found = Array.from(root.querySelectorAll('select'));
+  if (!found.length && root !== doc) found = Array.from(doc.querySelectorAll('select')); // dropdowns may sit outside the app element
+  const selects = found.map((sel) => ({
+    index: sel.selectedIndex,
     value: String(sel.value ?? '').trim().toLowerCase(),
     text: svSelectedText(sel),
     selected: svSelectedText(sel).toLowerCase(),
@@ -134,4 +137,69 @@ function svMatchSubject(text, subs) {
   ].filter(Boolean));
   const hits = subs.filter((s) => s.name.toLowerCase() === t.toLowerCase() || keys.has(String(s.code || '').toUpperCase()));
   return hits.length === 1 ? { kind: 'unique', sub: hits[0] } : { kind: hits.length ? 'ambiguous' : 'none' };
+}
+
+// ── Stable reads (v1.1.9) ──────────────────────────────────────────
+// The dropdowns re-render the table in place and the portal can take seconds. So: read until two consecutive reads match
+// AND the table is the one the dropdowns ask for, instead of waiting a fixed time.
+
+/** Which view the two dropdowns ask for, whatever the table currently shows. null if the dropdowns are not found. */
+function svExpectedView(state) {
+  const { month, course } = svFindSelects(state);
+  if (!month || !course || !month.selected) return null;
+  const isAll = (s) => s.index === 0 || s.value === 'all' || /^all\b/i.test(s.text);
+  if (!isAll(course)) return 'course-by-month';
+  return isAll(month) ? 'all' : 'month';
+}
+
+/** Everything a stable read must agree on: dropdown values, table rows and counts, card values. */
+function svSignature(doc, state = svReadViewState(doc)) {
+  const table = doc.querySelector('div[aria-label="A tabular representation of the data in the chart."]')?.querySelector('table');
+  const rows = table ? Array.from(table.querySelectorAll('tbody tr')).map((tr) => Array.from(tr.querySelectorAll('td')).map((td) => String(td.textContent).trim()).join('|')) : [];
+  const cards = Array.from(doc.querySelectorAll('.summary-card-item')).map((c) => String(c.textContent || '').replace(/\s+/g, ' ').trim());
+  return JSON.stringify([svViewKey(state), rows, cards]);
+}
+
+/** True when the table on screen is the one the dropdowns ask for (or the dropdowns do not exist: nothing to wait for). */
+function svViewReady(doc, state = svReadViewState(doc)) {
+  const expected = svExpectedView(state);
+  return expected === null || svDetectView(state) === expected;
+}
+
+/** "Viewing: Applied Mathematics / Overall". null when the dropdowns are not found. */
+function svViewingText(state) {
+  const { month, course } = svFindSelects(state);
+  if (!month || !course) return null;
+  const isAll = (s) => s.index === 0 || s.value === 'all' || /^all\b/i.test(s.text);
+  const c = isAll(course) ? 'All subjects' : course.text;
+  const m = isAll(month) ? 'Overall' : month.text.charAt(0).toUpperCase() + month.text.slice(1);
+  return `Viewing: ${c} / ${m}`;
+}
+
+/** The read-only line in the panel footer. No personal data: version, view type, row count, matched subject key. */
+function svDetailsText({ version, view, rows, match }) {
+  return `${version || 'v?'} · view: ${view} · table rows: ${rows} · matched subject: ${match || 'no match'}`;
+}
+
+/**
+ * Re-read until two consecutive ready reads match; the latest start() wins; give up after `timeout`.
+ * sig() -> string, ready() -> bool, setT/now are injectable for tests.
+ */
+function svCreateSettler({ sig, ready, setT = setTimeout, now = Date.now, interval = 250, timeout = 10000 }) {
+  let token = 0;
+  return function start(onStable, onFail) {
+    const mine = ++token;
+    const t0 = now();
+    let prev = null;
+    const tick = () => {
+      if (mine !== token) return; // a newer change replaced this one
+      const ok = ready();
+      const s = ok ? sig() : null;
+      if (ok && s === prev) return onStable();
+      prev = s; // a not-ready read never counts towards "two matching reads"
+      if (now() - t0 >= timeout) return onFail();
+      setT(tick, interval);
+    };
+    tick();
+  };
 }

@@ -15,6 +15,8 @@ let noteTimer = null;
 let scanNote = '';
 let hasAnimated = false;
 let currentView = 'all'; // what My Attendance is showing; only 'all' may update stored data
+let reading = null; // null | 'reading' | 'failed': shown at once when a dropdown changes, so the panel never looks stale
+let lastRows = 0; // table rows seen on the last read (for the Details line)
 let viewData = null; // read-only: what the visible filtered table shows right now. Never written to storage.
 const clearGate = svClearGate(); // set when saved data is cleared; stops the page re-saving until reload or Refresh
 let pendingData = null; // a new full read that looks different from the stored one, awaiting the student's OK
@@ -155,11 +157,23 @@ function setView(view, vd = null) {
   if (viewChanged || dataChanged) renderPanel();
 }
 
+// Read until stable (two matching reads of the table the dropdowns ask for), then scan. `loud`: the student changed a dropdown.
+const settler = svCreateSettler({ sig: () => svSignature(document), ready: () => svViewReady(document) });
+function settleScan(loud) {
+  if (clearGate.isBlocked()) return;
+  if (loud) { reading = 'reading'; renderPanel(); }
+  settler(
+    () => { const was = reading; reading = null; scanNow(); if (was) renderPanel(); },
+    () => { if (loud) { reading = 'failed'; renderPanel(); } },
+  );
+}
+
 function scanNow(explicit = false) {
   if (explicit) clearGate.release();
   // After "Clear saved data" the page must not read itself back in until a reload or an explicit Refresh.
   if (clearGate.isBlocked()) return { found: false, changed: false, view: currentView, blocked: true };
   const before = svReadViewState(document);
+  lastRows = before.labels.length;
   const view = svDetectView(before);
   // Filtered views: read the visible table for display only (never stored). Reject it if a dropdown changed meanwhile.
   const vd = isFilteredView(view) ? svReadViewData(document, before) : null;
@@ -190,11 +204,12 @@ function startDOMWatcher() {
     const own = (n) => (panelEl && panelEl.contains(n)) || (toggleEl && toggleEl.contains(n));
     if (mutations.every((m) => own(m.target))) return;
     clearTimeout(scrapeTimer);
-    scrapeTimer = setTimeout(scanNow, 400);
+    scrapeTimer = setTimeout(() => settleScan(false), 250);
   });
-  domObserver.observe(document.body, { childList: true, subtree: true });
+  // characterData: the table's numbers can change in place without any node being added or removed
+  domObserver.observe(document.body, { childList: true, subtree: true, characterData: true });
 
-  setTimeout(scanNow, 800); // data may already be rendered
+  setTimeout(() => settleScan(false), 800); // data may already be rendered
 }
 
 // ── Panel markup ───────────────────────────────────────────────────
@@ -223,6 +238,13 @@ function headerHTML(withActions) {
 /** Filtered-view and "numbers look different" notices; both mute the verdict (see renderPanel). */
 function noticeHTML() {
   const parts = [];
+  const state = svReadViewState(document);
+  const viewing = svViewingText(state);
+  // Always say what the page is showing; on non-attendance pages (no dropdowns) stay quiet.
+  if (viewing) parts.push(`<div class="sv-viewing" role="status">${svEsc(viewing)}</div>`);
+  else if (/attendance/i.test(location.hash)) parts.push('<div class="sv-viewing" role="status">Viewing: unsupported view (dropdowns not found)</div>');
+  if (reading === 'reading') parts.push('<div class="sv-notice" role="status">Reading selected view…</div>');
+  if (reading === 'failed') parts.push('<div class="sv-notice" role="alert">Could not read this view. Press F5 and try again.</div>');
   if (isFilteredView(currentView)) {
     parts.push(`<div class="sv-notice" role="status">${attendanceData
       ? `Filtered view: showing your last full data from ${svEsc(svWhen(attendanceData.scrapedAt))}.`
@@ -237,6 +259,13 @@ function noticeHTML() {
       <button class="sv-btn" id="sv-accept" type="button">Use the new numbers</button></div>`);
   }
   return parts.join('');
+}
+
+/** Collapsed, read-only: version, detected view type, table rows, matched subject key. */
+function detailsHTML() {
+  const m = viewData && currentView === 'course-by-month' ? svMatchSubject(viewData.courseName, svSanitize(attendanceData?.subjects)) : null;
+  const key = m && m.kind === 'unique' ? (m.sub.code || m.sub.name) : '';
+  return `<details class="sv-details"><summary>Details</summary><p>${svEsc(svDetailsText({ version: svVersion(), view: currentView, rows: lastRows, match: key }))}</p></details>`;
 }
 
 function buildPanelHTML() {
@@ -254,7 +283,8 @@ function buildPanelHTML() {
         <button class="sv-btn" id="sv-goto" type="button">Open My Attendance ${svIcon('right', 16)}</button>
       </div>
       ${noticeHTML()}
-      <div id="sv-note" class="sv-note" role="status" aria-live="polite">${svEsc(scanNote)}</div>`;
+      <div id="sv-note" class="sv-note" role="status" aria-live="polite">${svEsc(scanNote)}</div>
+      ${detailsHTML()}`;
   }
   return `
     ${headerHTML(true)}
@@ -265,7 +295,9 @@ function buildPanelHTML() {
         <button class="sv-btn sv-btn-quiet" id="sv-clear" type="button"></button>
         <p class="sv-hint">${svEsc(SV_CLEAR_NOTE_SHORT)}</p>
       </div>
-      Unofficial · not affiliated with S-VYASA · ${svEsc(svVersion())}</footer>`;
+      Unofficial · not affiliated with S-VYASA · ${svEsc(svVersion())}
+      ${detailsHTML()}
+    </footer>`;
 }
 
 /** Course view with one unique match: mark that subject's card in "By subject" and open it (display only). */
@@ -302,7 +334,9 @@ function renderPanel() {
   if (!panelEl) return;
   const rows = svCaptureRows(panelEl);
   const scroll = panelEl.scrollTop;
+  const detailsOpen = !!panelEl.querySelector('.sv-details[open]');
   panelEl.innerHTML = buildPanelHTML();
+  if (detailsOpen) panelEl.querySelectorAll('.sv-details').forEach((d) => { d.open = true; });
   svApplyWidths(panelEl);
   svRestoreRows(panelEl, rows); // keep open what-if rows and their class counts
   panelEl.scrollTop = scroll;
@@ -400,11 +434,11 @@ function init() {
 
   // A dropdown change re-renders the table in place: re-read after it settles (twice, the chart redraws late).
   document.addEventListener('change', (e) => {
-    if (e.target && e.target.tagName === 'SELECT') { setTimeout(scanNow, 400); setTimeout(scanNow, 1500); }
+    if (e.target && e.target.tagName === 'SELECT') settleScan(true);
   }, true);
 
   // Angular SPA navigation: re-scan once the new view has rendered.
-  window.addEventListener('hashchange', () => setTimeout(scanNow, 800));
+  window.addEventListener('hashchange', () => setTimeout(() => settleScan(false), 800));
 }
 
 if (document.body) {
