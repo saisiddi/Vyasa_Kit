@@ -166,7 +166,9 @@ function svSignature(doc, state = svReadViewState(doc)) {
   const table = doc.querySelector('div[aria-label="A tabular representation of the data in the chart."]')?.querySelector('table');
   const rows = table ? Array.from(table.querySelectorAll('tbody tr')).map((tr) => Array.from(tr.querySelectorAll('td')).map((td) => String(td.textContent).trim()).join('|')) : [];
   const cards = Array.from(doc.querySelectorAll('.summary-card-item')).map((c) => String(c.textContent || '').replace(/\s+/g, ' ').trim());
-  return JSON.stringify([svViewKey(state), rows, cards, state.calendar ? svReadCalendar(doc) : null]);
+  // every table's text size: the score pages (CIA Overall, University Exam) settle on this too
+  const tables = Array.from(doc.querySelectorAll('table')).map((t) => String(t.textContent || '').length);
+  return JSON.stringify([svViewKey(state), rows, cards, state.calendar ? svReadCalendar(doc) : null, tables]);
 }
 
 /** True when the table on screen is the one the dropdowns ask for (or the dropdowns do not exist: nothing to wait for). */

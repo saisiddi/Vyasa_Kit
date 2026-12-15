@@ -63,5 +63,14 @@ Automated: `node tests/settle.test.js`. How to load: run `scripts/package.sh`, t
 7. If the banner says "Viewing: unsupported view (dropdowns not found)" on the attendance page, the page's dropdowns are not found by the extension: send the Details line and say what the dropdowns look like.
 8. Only All subjects / Overall changes what the popup and badge show (unchanged rule).
 
+## v1.2 (branch v1.2): manual checks on the live portal (UNVERIFIED LIVE until you do them)
+Load: `scripts/package.sh`, then Load unpacked on `dist/unpacked` (or press reload). F5 on the portal after every reload.
+1. **Views (2 min).** My Attendance. Panel top line reads "Viewing: All subjects / Overall". Pick a course: "Reading selected view..." then "Viewing: <course full name> / Overall", "Filtered view: showing your last full read", a "Selected subject" section, month rows August to December in order. Pick Calendar View: "Viewing: <course> / Calendar View" and a "Calendar ... seen on portal" table. Pick another course, then All Courses: the numbers in the popup never changed while filtered. Footer "Details" shows the view type.
+2. **Calendar record (1 min).** In Calendar View click one day that has a badge: the panel table for that day changes from "open this day to see" to Present/Absent. Dashboard > Calendar record shows it.
+3. **Attendance Book (2 min).** Read All Courses once, reload the page: banner "No change since your last visit". After faculty mark a class and you reload: "Recent changes" shows what changed in plain words. Open two portal tabs and reload both: no error, one ledger.
+4. **Different student (1 min, optional).** Needs a second login: the panel asks "Different student detected. Start a new record?" and nothing is saved until you answer.
+5. **Scores (2 min).** Open Score > CIA Overall, then University Exam (pick the year with results). Open the dashboard from the panel or popup: Internal marks and Results fill in; SGPA and CGPA stay off until you enter rules.
+6. Footer version should read v1.1.10 until Phase 6 bumps it.
+
 ## Open, not fixed
 - **Stale data after a user switch** (Prompt 4, bug 2): only partly covered. The decrease/course-set guard asks before replacing, but a different student whose numbers are all higher is replaced silently, and the popup and badge show the previous student's data until the portal page is read. Needs the account-identity capture.
