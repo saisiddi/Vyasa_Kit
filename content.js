@@ -15,6 +15,7 @@ let noteTimer = null;
 let scanNote = '';
 let hasAnimated = false;
 let currentView = 'all'; // what My Attendance is showing; only 'all' may update stored data
+let viewData = null; // read-only: what the visible filtered table shows right now. Never written to storage.
 const clearGate = svClearGate(); // set when saved data is cleared; stops the page re-saving until reload or Refresh
 let pendingData = null; // a new full read that looks different from the stored one, awaiting the student's OK
 
@@ -142,11 +143,16 @@ function reportView() {
   safeStorageSet({ svyasaView: { filtered: isFilteredView(currentView), view: currentView, at: Date.now() } });
 }
 
-function setView(view) {
-  if (view === currentView) return;
-  currentView = view;
-  reportView();
-  renderPanel();
+/** Update the in-memory view state; re-render when the view or the visible filtered table changed. */
+function setView(view, vd = null) {
+  const viewChanged = view !== currentView;
+  const dataChanged = JSON.stringify(vd) !== JSON.stringify(viewData);
+  viewData = vd;
+  if (viewChanged) {
+    currentView = view;
+    reportView();
+  }
+  if (viewChanged || dataChanged) renderPanel();
 }
 
 function scanNow(explicit = false) {
@@ -155,7 +161,10 @@ function scanNow(explicit = false) {
   if (clearGate.isBlocked()) return { found: false, changed: false, view: currentView, blocked: true };
   const before = svReadViewState(document);
   const view = svDetectView(before);
-  setView(view);
+  // Filtered views: read the visible table for display only (never stored). Reject it if a dropdown changed meanwhile.
+  const vd = isFilteredView(view) ? svReadViewData(document, before) : null;
+  if (svViewKey(svReadViewState(document)) !== svViewKey(before)) return { found: false, changed: false, view: 'changed' };
+  setView(view, vd);
   if (view !== 'all') return { found: false, changed: false, view };
 
   const data = scrapeDOM();
@@ -219,6 +228,9 @@ function noticeHTML() {
       ? `Filtered view: showing your last full data from ${svEsc(svWhen(attendanceData.scrapedAt))}.`
       : 'Filtered view: set the dropdowns to "all" to read your attendance.'}</div>`);
   }
+  if (isFilteredView(currentView) && viewData) {
+    parts.push(svViewSectionHTML(viewData, svMatchSubject(viewData.courseName, svSanitize(attendanceData?.subjects)), attendanceData?.scrapedAt));
+  }
   if (pendingData) {
     parts.push(`<div class="sv-notice sv-notice-ask" role="alert">
       <p>These numbers look different from your last read (a correction, or a different student). Use the new numbers?</p>
@@ -256,6 +268,23 @@ function buildPanelHTML() {
       Unofficial · not affiliated with S-VYASA · ${svEsc(svVersion())}</footer>`;
 }
 
+/** Course view with one unique match: mark that subject's card in "By subject" and open it (display only). */
+function highlightSelected() {
+  if (currentView !== 'course-by-month' || !viewData) return;
+  const m = svMatchSubject(viewData.courseName, svSanitize(attendanceData?.subjects));
+  if (m.kind !== 'unique') return;
+  const key = m.sub.code || m.sub.name;
+  const row = Array.from(panelEl.querySelectorAll('.sv-row')).find((r) => r.dataset.k === key);
+  if (!row) return;
+  row.classList.add('sv-selected');
+  if (!row.classList.contains('sv-open')) {
+    row.classList.add('sv-open');
+    row.querySelector('.sv-row-btn')?.setAttribute('aria-expanded', 'true');
+    const plan = row.querySelector('.sv-plan');
+    if (plan) plan.hidden = false;
+  }
+}
+
 // ── Panel DOM lifecycle ────────────────────────────────────────────
 function setNote(text) {
   scanNote = text;
@@ -284,6 +313,7 @@ function renderPanel() {
     if (d) commit(d, true);
     renderPanel();
   });
+  highlightSelected();
   if (attendanceData) hasAnimated = true; // entrance plays once, not on every refresh
 
   document.getElementById('sv-refresh')?.addEventListener('click', () => {
@@ -367,6 +397,11 @@ function init() {
     });
   } catch (_) { /* context invalidated: the page keeps its last render */ }
   window.addEventListener('pagehide', () => !clearGate.isBlocked() && safeStorageSet({ svyasaView: { filtered: false, view: 'all', at: Date.now() } }));
+
+  // A dropdown change re-renders the table in place: re-read after it settles (twice, the chart redraws late).
+  document.addEventListener('change', (e) => {
+    if (e.target && e.target.tagName === 'SELECT') { setTimeout(scanNow, 400); setTimeout(scanNow, 1500); }
+  }, true);
 
   // Angular SPA navigation: re-scan once the new view has rendered.
   window.addEventListener('hashchange', () => setTimeout(scanNow, 800));

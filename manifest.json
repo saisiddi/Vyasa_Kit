@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Bunk Calculator for S-VYASA (Unofficial)",
-  "version": "1.1.7",
+  "version": "1.1.8",
   "description": "Unofficial. See how many classes you can skip, or must attend, to stay at 75% attendance on the S-VYASA portal.",
   "minimum_chrome_version": "111",
   "permissions": [

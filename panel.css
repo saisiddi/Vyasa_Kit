@@ -220,3 +220,13 @@
 .sv-clear { padding: 12px 16px 0; }
 .sv-btn-quiet { background: transparent; border: 1px solid var(--sv-muted); color: var(--sv-text); }
 .sv-clear .sv-hint { margin: 8px 0 0; }
+.sv-view-sec { margin: 12px 16px 0; padding: 12px; border-radius: 8px; background: var(--sv-raised); }
+.sv-sec-title { margin: 0 0 4px; font-size: 13px; font-weight: 600; }
+.sv-sec-name { font-size: 14px; font-weight: 600; margin-bottom: 6px; }
+.sv-sec-verdict { margin: 0 0 4px; font-size: 14px; }
+.sv-view-sec .sv-hint { margin: 6px 0 0; }
+.sv-mini { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 8px; }
+.sv-mini th, .sv-mini td { padding: 4px 6px; text-align: right; }
+.sv-mini th:first-child { text-align: left; font-weight: 500; }
+.sv-mini thead th { color: var(--sv-muted); font-weight: 500; }
+.sv-row.sv-selected { outline: 2px solid var(--sv-muted); outline-offset: 1px; }

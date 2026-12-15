@@ -41,5 +41,16 @@ Automated: `node tests/clear.test.js`.
 6. "Read this page again" (or reload): numbers return in the panel, popup and badge.
 7. Clear from the popup instead: the panel goes empty the same way.
 
+## v1.1.8: the panel follows the dropdowns (not yet checked on the live portal)
+Automated: `node tests/viewsections.test.js` (synthetic fake DOM). Rules unchanged: only the "all" view updates stored data, the verdict, the badge and the popup.
+1. Pick a **course**. Within about 2 seconds the panel shows the "Filtered view" notice, then a "Selected subject" section with the course name as the page shows it and a month table (taken, present, %), labelled "As shown on the page now. Not saved."
+2. If that course matches exactly one saved subject: its verdict and numbers appear "from your last full read at <time>", and that subject's card in "By subject" is outlined and open. If not (or if two subjects could match): name and table only, with "No single subject matches this name, so no verdict is shown." Note which of the two you saw and what the dropdown text looks like (the match is a heuristic on that text).
+3. Pick another course: the section changes. Pick a **month**: a section named for the month appears with a subject table, month totals (only if the cards could be read) and "<Month> only. Not saved. Does not change your verdict."
+4. Back to "all": the sections disappear, numbers refresh.
+5. In every filtered view check: popup and badge exactly as in v1.1.7 (popup notice and dimmed verdict, grey badge); `chrome.storage.local` in the service-worker console is unchanged (compare `svyasaAttendance` before and after).
+6. Percentages in the tables are cut, not rounded: 2 of 3 shows 66.6%, never 66.7%.
+7. Open a what-if row, then change the dropdown: the row stays open with its class count.
+8. Month cards: confirm the month totals line matches the cards on the page; if the cards use other wording the line is simply absent.
+
 ## Open, not fixed
 - **Stale data after a user switch** (Prompt 4, bug 2): only partly covered. The decrease/course-set guard asks before replacing, but a different student whose numbers are all higher is replaced silently, and the popup and badge show the previous student's data until the portal page is read. Needs the account-identity capture.
