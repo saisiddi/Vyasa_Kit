@@ -112,6 +112,10 @@ function svParseCards(doc) {
   return Number.isFinite(out.taken) && Number.isFinite(out.present) ? out : null;
 }
 
+/** Academic-year order of month names (August first), so a semester that crosses New Year still sorts right. Unknown labels go last. */
+const SV_ACADEMIC_MONTHS = ['august', 'september', 'october', 'november', 'december', 'january', 'february', 'march', 'april', 'may', 'june', 'july'];
+const svAcademicIndex = (label) => { const i = SV_ACADEMIC_MONTHS.indexOf(String(label).trim().toLowerCase()); return i < 0 ? 99 : i; };
+
 /** For a month or course-by-month view: {view, courseName, monthName, rows:[{label,taken,present}], cards}. Else null. */
 function svReadViewData(doc, state = svReadViewState(doc)) {
   const view = svDetectView(state);
@@ -135,6 +139,7 @@ function svReadViewData(doc, state = svReadViewState(doc)) {
     rows.push({ label, taken, present });
   }
   const cap = (s) => String(s).charAt(0).toUpperCase() + String(s).slice(1);
+  if (view === 'course-by-month') rows.sort((x, y) => svAcademicIndex(x.label) - svAcademicIndex(y.label)); // the portal's row order is not chronological
   return {
     view,
     courseName: view === 'course-by-month' ? course.names[course.index] || '' : '',

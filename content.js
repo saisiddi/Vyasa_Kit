@@ -20,6 +20,17 @@ let lastRows = 0; // table rows seen on the last read (for the Details line)
 let viewData = null; // read-only: what the visible filtered table shows right now. Never written to storage.
 const clearGate = svClearGate(); // set when saved data is cleared; stops the page re-saving until reload or Refresh
 let pendingData = null; // a new full read that looks different from the stored one, awaiting the student's OK
+let ledgerData = svLedgerEmpty(); // Attendance Book (snapshots + per-date record), mirrored from storage
+let visit = null; // {added, diff}: what the first full read of this page load changed (drives the banners)
+let guard = 'pending'; // 'pending' | 'ok' | 'noname' | 'different': is the saved record this student's? Writes only on ok/noname
+let guardBusy = false;
+let persisted = false; // the current attendanceData has been written to storage
+let lastRecordedKey = '';
+let lastCalKey = '';
+let lastScoresKey = '';
+let calSeen = null; // {course, cal}: the Calendar View on screen right now
+const loadedAt = Date.now();
+const writesAllowed = () => !clearGate.isBlocked() && (guard === 'ok' || guard === 'noname');
 
 function teardownOnInvalidContext() {
   clearTimeout(scrapeTimer);
@@ -70,10 +81,10 @@ function commit(data, live) {
   const becameLive = live && !isLive;
   if (live) isLive = true;
   // Unchanged re-read: keep the original read time, so "read at" stays honest about how old the numbers are.
-  if (same && !becameLive) return false;
+  if (same && !becameLive && (persisted || !writesAllowed())) return false;
 
   attendanceData = data;
-  if (!clearGate.isBlocked()) safeStorageSet({ svyasaAttendance: data });
+  if (writesAllowed()) { safeStorageSet({ svyasaAttendance: data }); persisted = true; }
   renderPanel();
   return true;
 }
@@ -137,7 +148,7 @@ function buildNameMap() {
   return map;
 }
 
-const isFilteredView = (v) => v === 'month' || v === 'course-by-month';
+const isFilteredView = (v) => v === 'month' || v === 'course-by-month' || v === 'calendar';
 
 /** Tell the popup and badge (other contexts) whether a filtered view is on screen. */
 function reportView() {
@@ -170,6 +181,82 @@ function settleScan(loud) {
   );
 }
 
+// ── Account guard, Attendance Book and scores (v1.2) ────────────────
+/** Is the saved record this student's? A salted hash of the top-bar display name, used only as a guard. */
+function resolveGuard() {
+  if (guardBusy || guard !== 'pending') return;
+  const name = svReadDisplayName(document);
+  if (!name) { // the header may not have rendered yet: wait a few seconds, then carry on without a guard
+    if (Date.now() - loadedAt > 5000) { guard = 'noname'; settleScan(false); } else setTimeout(() => settleScan(false), 1500);
+    return;
+  }
+  guardBusy = true;
+  safeStorageGet(SV_GUARD_KEY, async (r) => {
+    try {
+      const res = await svGuardCheck(r[SV_GUARD_KEY], name);
+      if (res.state === 'new') safeStorageSet({ [SV_GUARD_KEY]: res.record });
+      guard = res.state === 'different' ? 'different' : 'ok';
+    } catch (_) {
+      guard = 'noname'; // no WebCrypto: do not block the student
+    }
+    guardBusy = false;
+    if (guard === 'different') renderPanel(); else settleScan(false);
+  });
+}
+
+let newRecordUntil = 0; // our own removal below must not look like "Clear saved data" to the clear gate
+function startNewRecord() {
+  if (!isExtensionContextAlive()) return;
+  newRecordUntil = Date.now() + 3000;
+  chrome.storage.local.remove(SV_DATA_KEYS, () => {
+    attendanceData = null; ledgerData = svLedgerEmpty(); visit = null; persisted = false; isLive = false;
+    lastRecordedKey = lastCalKey = lastScoresKey = '';
+    guard = 'pending';
+    renderPanel();
+    settleScan(false);
+  });
+}
+
+function recordFull(data) {
+  if (!writesAllowed() || !isExtensionContextAlive()) return;
+  const snap = svMakeSnap(data.subjects, svParseCards(document), data.scrapedAt || Date.now());
+  const key = JSON.stringify([snap.tk, snap.pr, snap.na, snap.s]);
+  if (key === lastRecordedKey) return;
+  lastRecordedKey = key;
+  svLedgerUpdate((L) => svRecordSnapshot(L, snap)).then(({ ledger, result }) => {
+    ledgerData = ledger;
+    if (!visit || result.added) visit = { added: result.added, diff: result.diff };
+    renderPanel();
+  });
+}
+
+function recordCalendar(course, cal) {
+  calSeen = { course, cal };
+  if (!writesAllowed() || !isExtensionContextAlive()) return;
+  const key = course + JSON.stringify(cal);
+  if (key === lastCalKey) return;
+  lastCalKey = key;
+  svLedgerUpdate((L) => svMergeDays(L, course, cal)).then(({ ledger }) => { ledgerData = ledger; renderPanel(); });
+}
+
+const selectedText = (sel) => String(sel.options[sel.selectedIndex]?.textContent || '').trim();
+/** Score pages: parse the tables on screen (header-name based) and keep them for the dashboard. Read-only. */
+function scanScores() {
+  const h = location.hash;
+  const which = SV_SCORE_ROUTES.cia.test(h) ? 'cia' : SV_SCORE_ROUTES.uni.test(h) ? 'uni' : null;
+  if (!which || !writesAllowed()) return;
+  const tables = svReadTables(document);
+  const selects = Array.from(document.querySelectorAll('select')).map(selectedText);
+  const entry = which === 'cia'
+    ? { semester: selects[0] || '', rows: svParseCia(tables) }
+    : { year: selects[0] || '', semester: selects[1] || '', session: selects[2] || '', ...svParseUniExam(tables) };
+  if (!(which === 'cia' ? entry.rows.length : entry.courses.length)) return;
+  const key = which + JSON.stringify(entry);
+  if (key === lastScoresKey) return;
+  lastScoresKey = key;
+  safeStorageGet(SV_SCORES_KEY, (r) => safeStorageSet({ [SV_SCORES_KEY]: { ...(r[SV_SCORES_KEY] || {}), [which]: { ...entry, at: Date.now() } } }));
+}
+
 function scanNow(explicit = false) {
   if (explicit) clearGate.release();
   // After "Clear saved data" the page must not read itself back in until a reload or an explicit Refresh.
@@ -177,16 +264,24 @@ function scanNow(explicit = false) {
   const before = svReadViewState(document);
   lastRows = before.labels.length;
   const view = svDetectView(before);
+  const chart = before.chart;
+  if (guard === 'pending') resolveGuard();
+  scanScores();
   // Filtered views: read the visible table for display only (never stored). Reject it if a dropdown changed meanwhile.
   const vd = isFilteredView(view) ? svReadViewData(document, before) : null;
   if (svViewKey(svReadViewState(document)) !== svViewKey(before)) return { found: false, changed: false, view: 'changed' };
   setView(view, vd);
-  if (view !== 'all') return { found: false, changed: false, view };
+  if (view === 'calendar') {
+    const course = svFindSelects(before).course?.value.toUpperCase();
+    const cal = svReadCalendar(document);
+    if (cal && course && svViewKey(svReadViewState(document)) === svViewKey(before)) recordCalendar(course, cal);
+  } else calSeen = null;
+  if (view !== 'all') return { found: false, changed: false, view, chart };
 
   const data = scrapeDOM();
   // The selects re-render the table in place; if one changed while we parsed, the rows may belong to another view.
   if (svViewKey(svReadViewState(document)) !== svViewKey(before)) return { found: false, changed: false, view: 'changed' };
-  if (!data) return { found: false, changed: false, view };
+  if (!data) return { found: false, changed: false, view, chart };
 
   if (svGuard(attendanceData?.subjects, data.subjects) !== 'ok') {
     const isNew = JSON.stringify(pendingData?.subjects) !== JSON.stringify(data.subjects);
@@ -195,7 +290,9 @@ function scanNow(explicit = false) {
     return { found: true, changed: false, view, pending: true };
   }
   pendingData = null;
-  return { found: true, changed: commit(data, true), view };
+  const changed = commit(data, true);
+  recordFull(data);
+  return { found: true, changed, view, chart };
 }
 
 function startDOMWatcher() {
@@ -247,14 +344,25 @@ function noticeHTML() {
   else if (/attendance/i.test(location.hash)) parts.push('<div class="sv-viewing" role="status">Viewing: unsupported view (dropdowns not found)</div>');
   if (reading === 'reading') parts.push('<div class="sv-notice" role="status">Reading selected view…</div>');
   if (reading === 'failed') parts.push('<div class="sv-notice" role="alert">Could not read this view. Press F5 and try again.</div>');
+  if (guard === 'different') {
+    parts.push(`<div class="sv-notice sv-notice-ask" role="alert">
+      <p>Different student detected. Start a new record? The saved record stays untouched and nothing new is saved until you decide.</p>
+      <button class="sv-btn" id="sv-newrec" type="button">Start a new record</button></div>`);
+  }
+  if (currentView === 'all') {
+    const b = svBanner({ scrapedAt: attendanceData?.scrapedAt, ledger: ledgerData, visit });
+    if (b && b.kind !== 'stale') parts.push(`<div class="sv-notice sv-banner-${b.kind}" role="status">${svEsc(b.text)}</div>`); // stale is already shown in the header
+  }
   if (isFilteredView(currentView)) {
     parts.push(`<div class="sv-notice" role="status">${attendanceData
-      ? `Filtered view: showing your last full data from ${svEsc(svWhen(attendanceData.scrapedAt))}.`
-      : 'Filtered view: set the dropdowns to "all" to read your attendance.'}</div>`);
+      ? `Filtered view: showing your last full read from ${svEsc(svWhen(attendanceData.scrapedAt))}.`
+      : 'Filtered view: set the dropdowns to All Courses / ALL to read your attendance.'}</div>`);
   }
   if (isFilteredView(currentView) && viewData) {
     parts.push(svViewSectionHTML(viewData, svMatchSubject(viewData.courseName, svSanitize(attendanceData?.subjects)), attendanceData?.scrapedAt));
   }
+  if (currentView === 'calendar' && calSeen) parts.push(svCalendarHTML(ledgerData, calSeen.course, calSeen.cal));
+  parts.push(svChangesHTML(ledgerData));
   if (pendingData) {
     parts.push(`<div class="sv-notice sv-notice-ask" role="alert">
       <p>These numbers look different from your last read (a correction, or a different student). Use the new numbers?</p>
@@ -294,6 +402,7 @@ function buildPanelHTML() {
     ${svReportHTML(subs, { animate: !hasAnimated })}
     <footer class="sv-footer">
       <div class="sv-clear">
+        <button class="sv-btn sv-btn-quiet" id="sv-dash" type="button">Open dashboard</button>
         <button class="sv-btn sv-btn-quiet" id="sv-clear" type="button"></button>
         <p class="sv-hint">${svEsc(SV_CLEAR_NOTE_SHORT)}</p>
       </div>
@@ -346,9 +455,10 @@ function renderPanel() {
   document.getElementById('sv-accept')?.addEventListener('click', () => {
     const d = pendingData;
     pendingData = null;
-    if (d) commit(d, true);
+    if (d) { commit(d, true); recordFull(d); }
     renderPanel();
   });
+  document.getElementById('sv-newrec')?.addEventListener('click', startNewRecord);
   highlightSelected();
   if (attendanceData) hasAnimated = true; // entrance plays once, not on every refresh
 
@@ -356,10 +466,12 @@ function renderPanel() {
     const r = scanNow(true); // an explicit Refresh is allowed to save again
     setNote(r.pending ? 'These numbers differ from your last read. See the question above.'
       : isFilteredView(r.view) ? 'Filtered view: set the dropdowns to "all" to refresh.'
-      : !r.found ? 'No attendance chart on this page'
+      : r.view === 'stale' || r.view === 'empty' ? 'This view is still loading. Try again in a moment.'
+      : !r.found ? (r.chart === false ? 'No attendance chart on this page' : 'Could not read the table. Try again in a moment.')
       : r.changed ? 'Re-read: numbers updated'
       : 'Re-read: unchanged on this page. Reload the page to fetch the latest from the portal.');
   });
+  document.getElementById('sv-dash')?.addEventListener('click', () => { try { chrome.runtime.sendMessage({ type: 'open-dashboard' }); } catch (_) { /* context invalidated */ } });
   const clearBtn = document.getElementById('sv-clear');
   if (clearBtn) svBindClear(clearBtn, svClearData); // same two-step control and clear action as the popup
   document.getElementById('sv-goto')?.addEventListener('click', () => {
@@ -409,9 +521,10 @@ function createPanel() {
 // ── Bootstrap ──────────────────────────────────────────────────────
 function init() {
   if (document.getElementById('sv-panel')) return; // never mount twice
-  safeStorageGet('svyasaAttendance', (result) => {
+  safeStorageGet(['svyasaAttendance', SV_LEDGER_KEY], (result) => {
     const cached = result.svyasaAttendance;
     if (cached && svSanitize(cached.subjects).length) attendanceData = cached;
+    ledgerData = svLedgerSane(result[SV_LEDGER_KEY]);
     createPanel();
     startDOMWatcher();
   });
@@ -424,10 +537,14 @@ function init() {
   // "Clear saved data" in the popup (or another tab): drop everything held in memory and stay empty until reload or Refresh.
   try {
     chrome.storage.onChanged.addListener((changes, area) => {
-      if (area !== 'local' || !clearGate.onChange(changes)) return;
+      if (area !== 'local' || Date.now() < newRecordUntil || !clearGate.onChange(changes)) return;
       attendanceData = null;
       pendingData = null;
+      ledgerData = svLedgerEmpty();
+      visit = null;
+      persisted = false;
       isLive = false;
+      guard = 'pending';
       currentView = 'all';
       renderPanel();
     });

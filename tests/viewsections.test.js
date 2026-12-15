@@ -29,7 +29,11 @@ const T0 = new Date(2026, 11, 15, 14, 5).getTime();
 t('course view: rows, selected name and view are read from the visible table', () => {
   const vd = k.svReadViewData(courseView(1, MROWS));
   eq(vd.view, 'course-by-month'); eq(vd.courseName, 'Course Alpha');
-  eq(vd.rows, [{ label: 'December', taken: 10, present: 8 }, { label: 'November', taken: 12, present: 9 }, { label: 'October', taken: 7, present: 7 }]);
+  eq(vd.rows, [{ label: 'October', taken: 7, present: 7 }, { label: 'November', taken: 12, present: 9 }, { label: 'December', taken: 10, present: 8 }]); // academic month order, not the portal's row order
+});
+t('month rows are sorted in academic order whatever order the portal sends (August first, January after December)', () => {
+  const vd = k.svReadViewData(courseView(1, [['NOVEMBER', 3, 2], ['JANUARY', 1, 1], ['SEPTEMBER', 4, 4], ['DECEMBER', 2, 1], ['AUGUST', 5, 3]]));
+  eq(vd.rows.map((r) => r.label), ['AUGUST', 'SEPTEMBER', 'NOVEMBER', 'DECEMBER', 'JANUARY']);
 });
 t('course view with ONE match: verdict from the last full data, labelled, plus the month table', () => {
   const vd = k.svReadViewData(courseView(1, MROWS));

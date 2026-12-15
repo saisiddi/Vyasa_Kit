@@ -235,3 +235,13 @@
 .sv-details { margin-top: 8px; font-size: 12px; color: var(--sv-muted); text-align: left; }
 .sv-details summary { cursor: pointer; }
 .sv-details p { margin: 4px 0 0; word-break: break-word; }
+/* ── v1.2: recent changes, calendar record, banners, new-record prompt ── */
+.sv-changes { margin: 12px 16px 0; font-size: 13px; color: var(--sv-text); }
+.sv-changes summary { cursor: pointer; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-height: 44px; font-weight: 600; }
+.sv-changes summary:focus-visible { outline: 2px solid var(--sv-muted); outline-offset: 2px; border-radius: 4px; }
+.sv-changes ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.sv-changes li { background: var(--sv-raised); border-radius: 8px; padding: 12px; }
+.sv-chg-when { font-weight: 600; font-variant-numeric: tabular-nums; }
+.sv-chg-subs { margin-top: 4px; color: var(--sv-muted); font-size: 12px; }
+.sv-tag { font-size: 12px; font-weight: 400; color: var(--sv-muted); border: 1px solid var(--sv-border); border-radius: 999px; padding: 0 8px; }
+.sv-banner-nday, .sv-banner-not-applicable { border-left-color: var(--sv-edge); }

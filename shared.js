@@ -269,7 +269,7 @@ function svBadge(input, rule = ATTENDANCE_RULE, opts = {}) {
   const v = svVerdict(input, rule);
   if (v.kind === 'none') return { text: '', color: '#6b7280', title: 'Vyasa Kit (Unofficial)' };
   const { head, sub } = svVerdictHTML(v, true);
-  const note = Number.isFinite(opts.filteredFrom) ? `Filtered view on the portal: showing your last full data from ${svWhen(opts.filteredFrom)}. ` : '';
+  const note = Number.isFinite(opts.filteredFrom) ? `Filtered view on the portal: showing your last full read from ${svWhen(opts.filteredFrom)}. ` : '';
   const title = `${note}${head}. ${sub}`;
   // Muted (grey) while a filtered view is on screen: these are the last verified full numbers.
   if (note) return { text: svBadge(input, rule).text, color: '#6b7280', title };
@@ -480,7 +480,7 @@ function svViewSectionHTML(vd, match, fullReadAt) {
 
 // ── Clear saved data ───────────────────────────────────────────────
 /** Every storage key this extension owns. Clearing removes all of them. */
-const SV_DATA_KEYS = ['svyasaAttendance', 'svyasaView'];
+const SV_DATA_KEYS = ['svyasaAttendance', 'svyasaView', 'svyasaLedger', 'svyasaGuard', 'svyasaScores', 'svyasaRules'];
 /** "v1.1.7", read from the manifest so it can never drift from the real version. */
 const svVersion = () => {
   try { return 'v' + chrome.runtime.getManifest().version; } catch (_) { return ''; }

@@ -36,7 +36,7 @@ function render(data, view) {
   const f = svFreshness(data.scrapedAt);
   const filtered = svViewFiltered(view);
   content.classList.toggle('sv-muted', filtered); // verdict muted while a filtered view is on screen
-  updated.textContent = filtered ? `Filtered view on the portal. Showing your last full data from ${svWhen(data.scrapedAt)}.` : f.label;
+  updated.textContent = filtered ? `Filtered view on the portal. Showing your last full read from ${svWhen(data.scrapedAt)}.` : f.label;
   openBtn.innerHTML = `${f.stale || filtered ? 'Refresh in portal' : 'Open portal'}${svIcon('external', 16)}`;
 }
 

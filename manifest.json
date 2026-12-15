@@ -15,6 +15,8 @@
       "js": [
         "shared.js",
         "detect-view.js",
+        "ledger.js",
+        "scores.js",
         "content.js"
       ],
       "css": [

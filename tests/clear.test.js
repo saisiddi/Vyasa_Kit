@@ -117,7 +117,7 @@ t('the page saving its own data does not trip the gate', () => {
 });
 t('content.js uses the gate in commit, reportView, scanNow and pagehide, and clears memory on change', () => {
   const c = read('content.js');
-  for (const s of ['if (!clearGate.isBlocked()) safeStorageSet({ svyasaAttendance', 'if (clearGate.isBlocked()) return;', 'scanNow(explicit = false)', 'scanNow(true)', '!clearGate.isBlocked() && safeStorageSet', 'attendanceData = null;', 'pendingData = null;']) {
+  for (const s of ['if (writesAllowed()) { safeStorageSet({ svyasaAttendance', 'if (clearGate.isBlocked()) return;', 'scanNow(explicit = false)', 'scanNow(true)', '!clearGate.isBlocked() && safeStorageSet', 'attendanceData = null;', 'pendingData = null;']) {
     if (!c.includes(s)) throw new Error('missing in content.js: ' + s);
   }
 });
