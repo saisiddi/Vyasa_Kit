@@ -14,7 +14,7 @@
 - The headline assumes the 75% minimum applies per subject. The panel shows "Data read from the portal at <time>" and flags data older than 10 minutes as possibly out of date.
 - It does not read credentials, cookies, names, IDs or other page content, and it does not modify, submit or click anything on the portal.
 
-**Privacy policy:** https://saisiddi.github.io/<repo-name>/privacy.html
+**Privacy policy:** https://saisiddi.github.io/Vyasa_Kit/privacy.html
 
 ## Demo video script (60-90 seconds, screen recording, blur personal details)
 1. (0:00-0:10) `chrome://extensions`, load the package; show the permission list (storage only). Pin the icon.

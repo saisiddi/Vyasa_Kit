@@ -13,7 +13,7 @@
 
 3. Enable **Developer mode**.
 4. Click **Load unpacked**.
-5. Select this project folder (`svyasa-bunk-ext`).
+5. Select this project folder (`Vyasa_Kit`).
 6. Pin the extension from the toolbar if you want quick access.
 7. Open the S-VYASA attendance page and use the popup/panel.
 

@@ -5,7 +5,7 @@
 - **Category:** Education
 - **Language:** English
 - **Short description (118 chars, limit 132):** Unofficial. See how many classes you can skip, or must attend, to stay at 75% attendance on the S-VYASA portal.
-- **Privacy policy URL:** `https://saisiddi.github.io/<repo-name>/privacy.html` (enable Pages first; open the URL to confirm before pasting)
+- **Privacy policy URL:** `https://saisiddi.github.io/Vyasa_Kit/privacy.html` (live, checked: HTTP 200)
 
 ## Detailed description
 Know exactly where you stand before you skip a class.

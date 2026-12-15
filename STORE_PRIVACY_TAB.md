@@ -1,6 +1,6 @@
 # Chrome Web Store — Privacy practices tab
 
-Privacy policy URL: `https://saisiddi.github.io/<repo-name>/privacy.html` (see commands at the bottom).
+Privacy policy URL: `https://saisiddi.github.io/Vyasa_Kit/privacy.html` (live, checked: HTTP 200).
 
 ## Single purpose
 Show S-VYASA students their attendance percentage and how many classes they can skip, or must attend, to stay at the 75% requirement, using the figures already displayed on the S-VYASA student portal.
@@ -25,14 +25,8 @@ Why "Website content": the extension reads text from a web page (attendance coun
 2. I do not use or transfer user data for purposes that are unrelated to my item's single purpose.
 3. I do not use or transfer user data to determine creditworthiness or for lending purposes.
 
-## Enable GitHub Pages (not run; you run it)
-```
-git init && git add -A && git commit -m "Bunk Calculator"
-gh repo create <repo-name> --public --source=. --push
-gh api -X POST repos/saisiddi/<repo-name>/pages -f "source[branch]=main" -f "source[path]=/docs"
-```
-Final URL: `https://saisiddi.github.io/<repo-name>/privacy.html` (live after ~1-2 min; open it to confirm before pasting).
-Note: a public repo publishes all source files and the email in `PRIVACY.md`. Add a `.gitignore` for `dist/` and `EXTENSION_AUDIT.md` first if you don't want those public.
+## GitHub Pages (done)
+Repo: https://github.com/saisiddi/Vyasa_Kit (public). Pages serves `main` /docs. Privacy URL: `https://saisiddi.github.io/Vyasa_Kit/privacy.html` (HTTP 200 checked). Policy edits go in `docs/privacy.html` and `PRIVACY.md` together, then push.
 
 ## Data retention and control (matches PRIVACY.md and docs/privacy.html)
 - Saved attendance data (`chrome.storage.local`, keys `svyasaAttendance` and `svyasaView`) is **replaced when the numbers change** and otherwise **stays until the student clears it**.
