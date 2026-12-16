@@ -55,7 +55,7 @@ t('weight is kept only when the data says 2-4', () => {
 t('the panel row shows both lines, the resulting %, the warning, and the existing overall numbers', () => {
   const h = k.svAllMode([{ name: 'Alpha', code: 'AAA111', present: 21, total: 31 }, { name: 'Beta', code: 'BBB222', present: 3, total: 4 }]);
   const text = h.replace(/<[^>]+>/g, '');
-  for (const x of ['Attend next → 68.7% (+1.0%)', 'Miss next → 65.6% (−2.1%)', 'Attend next → 80.0% (+5.0%)', 'Miss next → 60.0% (−15.0%)', 'below 75%', 'Overall: 24 present of 35 classes']) if (!text.includes(x)) throw new Error('missing ' + x + ' in ' + text.slice(0, 700));
+  for (const x of ['Next class: attend +1.0% · miss −2.1%', 'Next class: attend +5.0% · miss −15.0%', 'Attend next → 68.7% (+1.0%)', 'Miss next → 65.6% (−2.1%)', 'Attend next → 80.0% (+5.0%)', 'Miss next → 60.0% (−15.0%)', 'below 75%', 'Overall: 24 present of 35 classes']) if (!text.includes(x)) throw new Error('missing ' + x + ' in ' + text.slice(0, 700));
   if ((h.match(/sv-nx-warn/g) || []).length !== 1) throw new Error('exactly one subject should carry the warning');
   if (text.includes('−0.0') || text.includes('-0.0')) throw new Error('-0.0 shown');
 });

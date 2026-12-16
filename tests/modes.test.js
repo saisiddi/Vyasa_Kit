@@ -4,7 +4,7 @@ const vm = require('vm');
 const path = require('path');
 const read = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
 const k = vm.runInNewContext(['shared.js', 'detect-view.js', 'ledger.js', 'scores.js', 'modes.js'].map(read).join('\n') +
-  '\n({ svTone, svBarItem, svAllMode, svCalendarMode, svCiaMode, svUniMode, svSlimText, svReadingLine, svCourseChangesHTML, svLedgerEmpty, svRecordSnapshot, svMakeSnap, svMergeDays, svMonthMode })');
+  '\n({ svTone, svBarItem, svAllMode, svParseCia, svCalendarMode, svCiaMode, svUniMode, svSlimText, svReadingLine, svCourseChangesHTML, svLedgerEmpty, svRecordSnapshot, svMakeSnap, svMergeDays, svMonthMode })');
 let pass = 0, fail = 0;
 const t = (name, fn) => { try { fn(); pass++; console.log('ok   ' + name); } catch (e) { fail++; console.log('FAIL ' + name + '\n     ' + e.message); } };
 const eq = (a, b) => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`got ${JSON.stringify(a)} want ${JSON.stringify(b)}`); };
@@ -55,7 +55,7 @@ t('CIA mode: published count, attendance colour, IA bars out of 30, IA total out
   has(h, 'IA marks are published for 2 of 3 subjects.');
   has(h, '24 of 30'); has(h, '18 of 30'); has(h, '14 of 20'); has(h, 'worked out from IA-1 and IA-2');
   has(h, 'not published'); has(h, 'Attendance: <strong>75%</strong>'); has(h, 'exactly 75%'); has(h, 'sv-tone-low'); has(h, 'sv-tone-ok');
-  has(k.svCiaMode({ rows: [{ name: 'S', att: 70, ia1: null, ia2: null, ia20: null }] }), 'No IA marks are published yet for 1 subjects.');
+  has(k.svCiaMode({ rows: [{ name: 'S', att: 70, ia1: null, ia2: null, ia20: null }] }), 'No IA marks are published yet for 1 subject.');
   has(k.svCiaMode({ rows: [] }), 'No internal marks on this page yet.');
 });
 t('University Exam mode: grade tiles; SGPA only when the page has it, else "not published"; CGPA never invented', () => {
@@ -90,6 +90,21 @@ t('all-courses mode: headline counts subjects below 75%, worst named with classe
   has(h, '−6 need'); has(h, '−4 need'); has(h, '+2 skip'); has(h, '0 spare'); // 9/10: 900>=75*(10+2); 3/4 is exactly 75
   has(h, 'data-w="74"'); has(h, 'class="sv-count sv-tone-edge"'); lacks(h, 'sv-overall-pct');
   if (h.indexOf('BBB222') > h.indexOf('DDD444') || h.indexOf('DDD444') > h.indexOf('CCC333') || h.indexOf('CCC333') > h.indexOf('AAA111')) throw new Error('rows are not worst first');
+});
+t('CIA panel wording per table shape: labs, full (22.0 /30, 13.33), subject-only, real dashes', () => {
+  const tbl = (heads, ...rows) => ({ heads, rows: rows.map((cells) => ({ cells })) });
+  const H = ['Sl #', 'Subjects', 'Attendance %', 'IA-1', 'IA-2', 'Internal Assessment (out of 20)', 'CIA (out of 30)', 'Total (out of 50)'];
+  const rows = k.svParseCia([tbl(['Sl #', 'Subjects', 'Attendance %', 'CIA (out of 30)', 'Total (out of 50)'], ['1', 'Lab X', '81', '-', '-']),
+    tbl(H, ['1', 'Theory Y', '70', '22.0 /30', '18.0 /30', '13.33', '-', '-'], ['2', 'Theory Z', '66', '-', '-', '-', '-', '-'], ['3', 'Theory W', '90', '22/30', '18/30', '14.5', '-', '-']),
+    tbl(['Sl #', 'Subjects', 'Attendance %'], ['1', 'Holistic', '88']), tbl(['Sl #', 'Subjects'], ['1', 'Bare'])]);
+  const h = k.svCiaMode({ rows }), text = h.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+  has(text, 'IA marks are published for 2 of 3 subjects.');
+  has(text, 'Lab X'); has(text, 'No internal assessment for this subject');
+  has(text, '22.0 of 30'); has(text, '18.0 of 30'); has(text, '13.33 of 20'); has(text, 'matches IA-1 and IA-2');
+  has(text, '14.5 of 20'); has(text, 'portal value');
+  has(text, 'Holistic'); has(text, 'No marks on this page'); has(text, 'No attendance or marks on this page');
+  const z = /Theory Z.*?IA total: not published/.exec(text); if (!z) throw new Error('real dashes must say not published: ' + text.slice(0, 900));
+  if (/Theory Y[^]*?not published[^]*?Theory Z/.test(text.replace(/IA total.*$/, ''))) throw new Error('numeric cells shown as not published');
 });
 t('modes.js touches no storage, network or the DOM', () => {
   for (const bad of ['chrome.', 'fetch(', 'document.', 'localStorage', 'eval(', 'innerHTML']) if (read('modes.js').replace(/^\s*\/\/.*$/gm, '').includes(bad)) throw new Error('found ' + bad);

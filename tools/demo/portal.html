@@ -64,7 +64,7 @@ const ROUTE_ATT = '#/attendance-angular/attendance/student/subjectwise';
 if (!location.hash) location.hash = ROUTE_ATT;
 function drawCia() {
   const s2 = $('sem').value === 'Semester 2';
-  $('ciab').innerHTML = [['1', 'Sample Theory', '80', s2 ? '28' : '24', '18', '-', '-', '-'], ['2', 'Sample Lab', '75', '-', '-', '-', '-', '-']].map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join('')}</tr>`).join('');
+  $('ciab').innerHTML = [['1', 'Sample Theory', '80', s2 ? '28.0 /30' : '24.0 /30', '18.0 /30', s2 ? '15.33' : '14.00', '-', '-'], ['2', 'Sample Lab', '75', '-', '-', '-', '-', '-']].map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join('')}</tr>`).join('');
 }
 function route() {
   const h = location.hash, cia = /scores\/overall/.test(h), att = /subjectwise/.test(h);

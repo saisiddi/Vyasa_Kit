@@ -120,19 +120,43 @@ function svCourseChangesHTML(ledger, course) {
 const svScoreCell = (v, of) => (Number.isFinite(v) ? `${v}${of ? ` of ${of}` : ''}` : 'not published');
 const svBarOf = (v, of) => `<span class="sv-bar-track" aria-hidden="true"><span class="sv-bar-fill" data-w="${Number.isFinite(v) ? Math.min(100, Math.round((v / of) * 100)) : 0}"></span></span>`;
 
+// Show a number exactly as the page prints it (22.0, 13.33), "not published" for a dash, and the page's own text if it is neither.
+const svShownOr = (r, key, num, of) => {
+  if (r.odd && r.odd[key]) return svEsc(r.odd[key]);
+  const txt = r.shown && r.shown[key] != null ? r.shown[key] : (Number.isFinite(num) ? String(num) : null);
+  return txt === null ? 'not published' : `${svEsc(txt)}${of ? ` of ${of}` : ''}`;
+};
+
 function svCiaMode(entry) {
   const rows = (entry && entry.rows) || [];
-  const published = rows.filter((r) => Number.isFinite(r.ia1) || Number.isFinite(r.ia2)).length;
+  const withIa = rows.filter((r) => r.shape === 'full' || r.shape === undefined); // older saved entries have no shape
+  const published = withIa.filter((r) => [r.ia1, r.ia2, r.iaPage, r.ia20].some(Number.isFinite)).length;
   const headline = !rows.length ? 'No internal marks on this page yet.'
-    : published ? `IA marks are published for ${published} of ${rows.length} subjects.` : `No IA marks are published yet for ${rows.length} subjects.`;
-  const item = (r) => {
+    : !withIa.length ? 'No subject on this page has internal assessment.'
+    : published ? `IA marks are published for ${published} of ${withIa.length} ${svPlural(withIa.length, 'subject', 'subjects')}.` : `No IA marks are published yet for ${withIa.length} ${svPlural(withIa.length, 'subject', 'subjects')}.`;
+  const attLine = (r) => {
+    if (r.hasAtt === false) return '';
     const att = Number.isFinite(r.att) ? r.att : null;
     const tone = att === null ? 'none' : att < MIN_PERCENT ? 'low' : att === MIN_PERCENT ? 'edge' : 'ok';
-    return `<li class="sv-score sv-tone-${tone}"><div class="sv-score-name">${svEsc(r.name)}</div>
-      <div class="sv-score-att">Attendance: <strong>${att === null ? 'not published' : att + '%'}</strong> <span class="sv-barrow-word">${att === null ? '' : SV_TONE_TEXT[tone]}</span></div>
-      <div class="sv-score-line"><span>IA-1</span>${svBarOf(r.ia1, 30)}<span>${svScoreCell(r.ia1, 30)}</span></div>
-      <div class="sv-score-line"><span>IA-2</span>${svBarOf(r.ia2, 30)}<span>${svScoreCell(r.ia2, 30)}</span></div>
-      <div class="sv-score-total">IA total: <strong>${Number.isFinite(r.ia20) ? `${Math.round(r.ia20 * 100) / 100} of 20` : 'not published'}</strong>${Number.isFinite(r.ia20) ? ' <span class="sv-hint">worked out from IA-1 and IA-2</span>' : ''}</div></li>`;
+    return { tone, html: `<div class="sv-score-att">Attendance: <strong>${r.odd && r.odd.att ? svEsc(r.odd.att) : att === null ? 'not published' : att + '%'}</strong> <span class="sv-barrow-word">${att === null ? '' : SV_TONE_TEXT[tone]}</span></div>` };
+  };
+  const item = (r) => {
+    const a = attLine(r) || { tone: 'none', html: '' };
+    let body;
+    if (r.shape === 'labs') {
+      const cia = r.shown && r.shown.cia != null || (r.odd && r.odd.cia) || r.ciaMax ? `<div class="sv-score-total">CIA: <strong>${svShownOr(r, 'cia', r.cia, r.ciaMax)}</strong> · Total: <strong>${svShownOr(r, 'total', r.total, r.totalMax)}</strong></div>` : '';
+      body = `<div class="sv-score-none">No internal assessment for this subject</div>${cia}`;
+    } else if (r.shape === 'subject') {
+      body = r.hasAtt === false ? '<div class="sv-score-none">No attendance or marks on this page</div>' : '<div class="sv-score-none">No marks on this page</div>';
+    } else {
+      const of = r.iaMax || 20;
+      const ia = r.odd && r.odd.ia ? `<strong>${svEsc(r.odd.ia)}</strong>` : Number.isFinite(r.iaPage) ? `<strong>${svShownOr(r, 'ia', r.iaPage, of)}</strong>` : Number.isFinite(r.iaCalc ?? r.ia20) ? `<strong>${Math.round((r.iaCalc ?? r.ia20) * 100) / 100} of ${of}</strong>` : '<strong>not published</strong>';
+      const note = !Number.isFinite(r.ia20) ? '' : Number.isFinite(r.iaPage) ? (r.iaDiffers ? ' <span class="sv-hint">portal value (IA-1 + IA-2 would give ' + Math.round(r.iaCalc * 100) / 100 + ')</span>' : ' <span class="sv-hint">matches IA-1 and IA-2</span>') : ' <span class="sv-hint">worked out from IA-1 and IA-2</span>';
+      body = `<div class="sv-score-line"><span>IA-1</span>${svBarOf(r.ia1, 30)}<span>${svShownOr(r, 'ia1', r.ia1, 30)}</span></div>
+      <div class="sv-score-line"><span>IA-2</span>${svBarOf(r.ia2, 30)}<span>${svShownOr(r, 'ia2', r.ia2, 30)}</span></div>
+      <div class="sv-score-total">IA total: ${ia}${note}</div>`;
+    }
+    return `<li class="sv-score sv-tone-${a.tone}" data-shape="${svEsc(r.shape || 'full')}"><div class="sv-score-name">${svEsc(r.name)}</div>${a.html || ''}${body}</li>`;
   };
   return svShell({ headline, sub: 'Shown exactly as on the page. A dash on the page means not published.', visual: rows.length ? `<ul class="sv-scores">${rows.map(item).join('')}</ul>` : '' });
 }
@@ -165,8 +189,10 @@ function svAllRow(sub, i) {
   const said = st.margin < 0 ? `needs ${-st.margin} more ${svPlural(-st.margin, 'class', 'classes')}` : st.margin > 0 ? `can skip ${st.margin} ${svPlural(st.margin, 'class', 'classes')}` : 'has none to spare';
   const nx = svNext(sub.present, sub.total, sub.weight || 1);
   const pts = (n) => (n === 0 ? '0.0%' : `${n > 0 ? '+' : '\u2212'}${Math.abs(n).toFixed(1)}%`);
+  const warn = nx.none || !nx.dropsBelow ? '' : `<span class="sv-nx-warn">${svIcon('triangle', 14)}Missing the next ${nx.w > 1 ? 'period' : 'class'} drops it below ${MIN_PERCENT}%</span>`;
   const next = nx.none ? '<p class="sv-next-none">No classes yet</p>'
-    : `<p class="sv-next"><span class="sv-nx sv-nx-up"><b>Attend next</b> → ${nx.attendTo.toFixed(1)}% <strong>(${pts(nx.attend)})</strong></span><span class="sv-nx sv-nx-down"><b>Miss next</b> → ${nx.missTo.toFixed(1)}% <strong>(${pts(nx.miss)})</strong></span>${nx.dropsBelow ? `<span class="sv-nx-warn">${svIcon('triangle', 14)}Missing the next ${nx.w > 1 ? 'period' : 'class'} drops it below ${MIN_PERCENT}%</span>` : ''}</p>`;
+    : `<p class="sv-next"><span class="sv-nx-label">Next class:</span> <span class="sv-nx sv-nx-up">attend <strong>${pts(nx.attend)}</strong></span> · <span class="sv-nx sv-nx-down">miss <strong>${pts(nx.miss)}</strong></span>${warn}</p>`;
+  const fullNext = nx.none ? '' : `<p class="sv-next-full"><span class="sv-nx sv-nx-up"><b>Attend next</b> → ${nx.attendTo.toFixed(1)}% <strong>(${pts(nx.attend)})</strong></span><span class="sv-nx sv-nx-down"><b>Miss next</b> → ${nx.missTo.toFixed(1)}% <strong>(${pts(nx.miss)})</strong></span></p>`;
   const id = `sv-plan-${i}`;
   return `<li class="sv-row sv-arow${nx.dropsBelow ? ' sv-warnrow' : ''} sv-tone-${tone}" data-p="${sub.present}" data-t="${sub.total}" data-n="1" data-i="${i}" data-k="${svEsc(sub.code || sub.name)}">
     <button class="sv-row-btn" type="button" aria-expanded="false" aria-controls="${id}" aria-label="${svEsc(`${sub.name}: ${pct}, ${said}. Tap to plan.`)}">
@@ -178,6 +204,7 @@ function svAllRow(sub, i) {
     ${next}
     <div class="sv-plan" id="${id}" hidden>
       <p class="sv-plan-name">${svEsc(sub.name)} · ${sub.present} of ${sub.total} attended</p>
+      ${fullNext}
       <div class="sv-stepper" role="group" aria-label="Number of classes">
         <button class="sv-step" type="button" data-d="-1" aria-label="Fewer classes">${svIcon('minus', 16)}</button>
         <span class="sv-n" aria-live="polite"><b>1</b> class</span>

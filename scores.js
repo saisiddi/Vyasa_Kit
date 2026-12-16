@@ -14,7 +14,10 @@ function svReadTables(doc) {
   }));
 }
 
-const svNum = (x) => { const s = String(x).replace(/[\s,]/g, ''); return /^-?\d+(\.\d+)?$/.test(s) ? Number(s) : null; }; // "-" (unpublished) is null
+// Cells come as "22", "22.0", "22.0 /30", "22/30", "13.33". Only "-" or empty means "not published"; anything else that is not a number stays text.
+const svNum = (x) => { const m = /^(-?\d+(?:\.\d+)?)(?:\/\d+(?:\.\d+)?)?$/.exec(String(x).replace(/[\s,]/g, '')); return m ? Number(m[1]) : null; };
+const svIsDash = (x) => /^[-\u2013\u2014]*$/.test(String(x).replace(/\s+/g, ''));
+const svShown = (x) => { const m = /^(-?\d+(?:\.\d+)?)\s*(?:\/\s*\d+(?:\.\d+)?)?$/.exec(String(x).replace(/,/g, '').trim()); return m ? m[1] : null; }; // the number exactly as printed
 const svHead = (heads, re) => heads.findIndex((h) => re.test(h));
 
 /** IA total out of 20 from IA-1 and IA-2 (each out of 30): (IA1 + IA2) / 60 * 20. Both needed. */
@@ -23,19 +26,37 @@ function svIaTotal(ia1, ia2) {
   return (ia1 + ia2) / 3;
 }
 
-/** CIA Overall: one entry per subject row. Attendance here is a SECONDARY source (it can differ from My Attendance). */
+/**
+ * CIA Overall: one entry per subject row. Every table is mapped by its own header text; a column that is not there is never assumed.
+ *   shape 'full'    has IA-1 / IA-2 columns (attendance + IA-1 + IA-2 + IA total ...)
+ *   shape 'labs'    has CIA / Total but no IA-1 / IA-2 (no internal assessment)
+ *   shape 'subject' has neither (attendance only, or nothing but the subject)
+ * Attendance here is a SECONDARY source (it can differ from My Attendance).
+ */
 function svParseCia(tables) {
   const rows = [];
   for (const t of tables) {
     const h = t.heads.map((x) => x.toLowerCase());
     const iName = svHead(h, /^subjects?$/);
     if (iName < 0) continue;
-    const ix = { att: svHead(h, /^attendance/), ia1: svHead(h, /^ia-?\s*1$/), ia2: svHead(h, /^ia-?\s*2$/), cia: svHead(h, /^cia\b/), total: svHead(h, /^total/) };
+    const ix = { att: svHead(h, /^attendance/), ia1: svHead(h, /^ia-?\s*1$/), ia2: svHead(h, /^ia-?\s*2$/), ia: svHead(h, /^internal assessment/), cia: svHead(h, /^cia\b/), total: svHead(h, /^total/) };
+    const maxOf = (i, dflt) => { const m = i >= 0 ? /out of\s*(\d+)/.exec(h[i]) : null; return m ? Number(m[1]) : dflt; };
+    const shape = ix.ia1 >= 0 || ix.ia2 >= 0 ? 'full' : ix.cia >= 0 || ix.total >= 0 ? 'labs' : 'subject';
     for (const r of t.rows) {
       if (r.cells.length !== h.length) continue;
+      const cell = (i) => (i >= 0 ? r.cells[i] : null);
       const get = (i) => (i >= 0 ? svNum(r.cells[i]) : null);
-      const ia1 = get(ix.ia1), ia2 = get(ix.ia2);
-      rows.push({ name: r.cells[iName], att: get(ix.att), ia1, ia2, ia20: svIaTotal(ia1, ia2), cia: get(ix.cia), total: get(ix.total) });
+      const shown = (i) => (i >= 0 ? svShown(r.cells[i]) : null);
+      const ia1 = get(ix.ia1), ia2 = get(ix.ia2), iaPage = get(ix.ia), iaCalc = svIaTotal(ia1, ia2);
+      // text that is neither a number nor a dash is kept as printed, never turned into "not published"
+      const odd = {}; for (const k of ['att', 'ia1', 'ia2', 'ia', 'cia', 'total']) { const c = cell(ix[k]); if (c !== null && svNum(c) === null && !svIsDash(c)) odd[k] = c; }
+      rows.push({
+        name: r.cells[iName], shape, hasAtt: ix.att >= 0, att: get(ix.att), ia1, ia2, iaPage, iaCalc,
+        ia20: Number.isFinite(iaPage) ? iaPage : iaCalc, iaMax: maxOf(ix.ia, 20),
+        iaDiffers: Number.isFinite(iaPage) && Number.isFinite(iaCalc) && Math.abs(iaPage - iaCalc) >= 0.01,
+        shown: { att: shown(ix.att), ia1: shown(ix.ia1), ia2: shown(ix.ia2), ia: shown(ix.ia), cia: shown(ix.cia), total: shown(ix.total) },
+        cia: get(ix.cia), ciaMax: maxOf(ix.cia, null), total: get(ix.total), totalMax: maxOf(ix.total, null), odd,
+      });
     }
   }
   return rows;

@@ -3,7 +3,7 @@ const fs = require('fs');
 const vm = require('vm');
 const path = require('path');
 const read = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
-const k = vm.runInNewContext(read('scores.js') + '\n({ svParseCia, svIaTotal, svParseUniExam, svParsePerf, svNum, svReadTables })');
+const k = vm.runInNewContext(read('scores.js') + '\n({ svParseCia, svIaTotal, svParseUniExam, svParsePerf, svNum, svIsDash, svShown, svReadTables })');
 let pass = 0, fail = 0;
 const t = (name, fn) => { try { fn(); pass++; console.log('ok   ' + name); } catch (e) { fail++; console.log('FAIL ' + name + '\n     ' + e.message); } };
 const eq = (a, b) => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`got ${JSON.stringify(a)} want ${JSON.stringify(b)}`); };
@@ -50,5 +50,47 @@ t('svNum: numbers only', () => { eq([k.svNum('8'), k.svNum(' 7.5 '), k.svNum('-'
 t('scores.js has no network, eval or storage calls of its own', () => {
   for (const bad of ['fetch(', 'XMLHttpRequest', 'eval(', 'chrome.storage', 'localStorage']) if (read('scores.js').includes(bad)) throw new Error('found ' + bad);
 });
+
+// ── The four CIA table shapes the real page uses (synthetic values) ─────────────
+const T_LABS = tbl(['Sl #', 'Subjects', 'Attendance %', 'CIA (out of 30)', 'Total (out of 50)'], ['1', 'Sample Lab One', '81', '25', '40'], ['2', 'Sample Lab Two', '77', '-', '-']);
+const T_FULL = tbl(CIA_H, ['1', 'Sample Theory A', '70', '-', '-', '-', '-', '-'], ['2', 'Sample Theory B', '66', '22.0 /30', '18.0 /30', '13.33', '-', '-'], ['3', 'Sample Theory C', '90', '22/30', '18.0/30', '14.5', '-', '-']);
+const T_FULL2 = tbl(CIA_H, ['1', 'Sample Theory D', '60', '-', '-', '-', '-', '-']);
+const T_SUBJ = tbl(['Sl #', 'Subjects', 'Attendance %'], ['1', 'Sample Holistic', '88']);
+const T_BARE = tbl(['Sl #', 'Subjects'], ['1', 'Sample Nothing']);
+const ALL4 = () => k.svParseCia([T_LABS, T_FULL, T_FULL2, T_SUBJ]);
+t('cells "22.0 /30", "22/30", "22.0/30" and "13.33" are numbers; only "-" or empty is not published', () => {
+  eq(['22.0 /30', '22/30', '22.0/30', '13.33', '0', '-', '', '  '].map(k.svNum), [22, 22, 22, 13.33, 0, null, null, null]);
+  eq(['22.0 /30', '13.33', '-', ''].map(k.svIsDash), [false, false, true, true]);
+  eq(['22.0 /30', '22/30', '13.33', '-'].map(k.svShown), ['22.0', '22', '13.33', null]);
+});
+t('four table shapes: each maps by its own headers and never assumes a column', () => {
+  const r = ALL4();
+  eq(r.map((x) => x.shape), ['labs', 'labs', 'full', 'full', 'full', 'full', 'subject']);
+  eq([r[0].att, r[0].cia, r[0].total, r[0].ia1, r[0].ia2], [81, 25, 40, null, null]);
+  eq([r[1].cia, r[1].total], [null, null]);                       // real dashes
+  eq([r[2].ia1, r[2].ia2, r[2].iaPage], [null, null, null]);      // real dashes: not published
+  eq([r[3].ia1, r[3].ia2, r[3].iaPage, r[3].ia20], [22, 18, 13.33, 13.33]);
+  eq([r[3].shown.ia1, r[3].shown.ia2, r[3].shown.ia], ['22.0', '18.0', '13.33']); // exactly as printed
+  eq([r[4].ia1, r[4].ia2, r[4].iaPage], [22, 18, 14.5]);
+  eq(r[6].shape, 'subject'); eq([r[6].hasAtt, r[6].att, r[6].ia1], [true, 88, null]);
+  eq(k.svParseCia([T_BARE])[0].hasAtt, false);
+});
+t('IA total on the page is checked against (IA1+IA2)/60*20: 13.33 agrees, 14.5 is the portal value', () => {
+  const r = ALL4();
+  eq(r[3].iaDiffers, false); near(r[3].iaCalc, 40 / 3);
+  eq(r[4].iaDiffers, true); eq(r[4].ia20, 14.5);                  // the page value wins
+});
+t('a number is never turned into "not published": every numeric cell of the fixture survives the parser', () => {
+  for (const tb of [T_LABS, T_FULL, T_FULL2, T_SUBJ]) {
+    const rows = k.svParseCia([tb]);
+    tb.rows.forEach((row, i) => tb.heads.forEach((hd, j) => {
+      if (!/^(attendance|ia-|internal|cia|total)/i.test(hd)) return;
+      const n = k.svNum(row.cells[j]); if (n === null) return;
+      const key = /^attendance/i.test(hd) ? 'att' : /^ia-?\s*1/i.test(hd) ? 'ia1' : /^ia-?\s*2/i.test(hd) ? 'ia2' : /^internal/i.test(hd) ? 'iaPage' : /^cia/i.test(hd) ? 'cia' : 'total';
+      if (rows[i][key] !== n) throw new Error(`${hd} "${row.cells[j]}" -> ${rows[i][key]}`);
+    }));
+  }
+});
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

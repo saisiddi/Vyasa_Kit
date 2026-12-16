@@ -158,7 +158,7 @@ for (const pick of [0, 1, 2]) {
     const monthsOk = rowsMap(mini) === rowsMap(pg.rows) && mini.length === pg.rows.length;
     const elapsed = bannerMs;
     if (pick === 0) await page.shot(path.join(EVID, 'mode-course.png'));
-    const ok = !!b.v && bannerMs <= 3000 && !!follow.v && unchanged;
+    const ok = pg.cards && pg.cards.taken > 0 && pg.rows.length > 0 && !!b.v && bannerMs <= 3000 && !!follow.v && unchanged;
     return { ok, note: `banner ${bannerMs} ms, page settled ${set.ms} ms, panel followed ${follow.ms} ms`, why: ok ? '' : `banner=${!!b.v} elapsed=${elapsed} panel=${m && m[1]}/${m && m[2]} cards=${pg.cards.present}/${pg.cards.taken} unchanged=${unchanged} monthRowsMatch=${monthsOk}` };
   });
 }
@@ -271,21 +271,71 @@ await check('A4c', 'Auto-read OFF: the extension clicks nothing', async () => {
 
 // ── A5 ──────────────────────────────────────────────────────────────
 const tablesOf = () => page.run(() => Array.from(document.querySelectorAll('table')).map((t) => ({ heads: Array.from(t.querySelectorAll('thead th')).map((h) => h.textContent.replace(/\s+/g, ' ').trim()), rows: Array.from(t.querySelectorAll('tbody tr')).map((tr) => Array.from(tr.children).map((c) => c.textContent.replace(/\s+/g, ' ').trim())) })));
-const num = (x) => { const s = String(x).replace(/[\s,]/g, ''); return /^-?\d+(\.\d+)?$/.test(s) ? Number(s) : null; };
+// Independent of the extension's parser on purpose: parseFloat on the text, nothing else. "22.0 /30" -> 22, "13.33" -> 13.33, "-" or "" -> null.
+const num = (x) => { const n = parseFloat(String(x).replace(/,/g, '')); return Number.isNaN(n) ? null : n; };
+const printed = (x) => String(x).split('/')[0].replace(/,/g, '').trim();                       // the number exactly as printed ("22.0", "13.33")
+const isBlank = (x) => /^[\s\-\u2013\u2014]*$/.test(String(x));
+const outOf = (head) => { const m = /out of\s*(\d+)/i.exec(head); return m ? m[1] : null; };
+// What the panel must show for each CIA subject card, worked out from the page cells alone.
+const ciaExpect = async () => {
+  const out = [];
+  for (const t of await tablesOf()) {
+    const hh = t.heads.map((x) => x.toLowerCase()), iN = hh.findIndex((x) => /^subjects?$/.test(x)); if (iN < 0) continue;
+    const col = (re) => hh.findIndex((x) => re.test(x));
+    const c = { att: col(/^attendance/), a1: col(/^ia-?\s*1$/), a2: col(/^ia-?\s*2$/), ia: col(/^internal assessment/), cia: col(/^cia/), tot: col(/^total/) };
+    const val = (r, i, of) => (i < 0 ? null : isBlank(r[i]) ? 'not published' : num(r[i]) === null ? r[i].trim() : printed(r[i]) + (of ? ' of ' + of : ''));
+    for (const r of t.rows) {
+      if (r.length !== t.heads.length) continue;
+      const e = { name: r[iN], att: c.att < 0 ? null : isBlank(r[c.att]) ? 'not published' : num(r[c.att]) === null ? r[c.att].trim() : printed(r[c.att]) + '%' };
+      if (c.a1 >= 0 || c.a2 >= 0) {
+        const p1 = num(r[c.a1]), p2 = num(r[c.a2]);
+        e.lines = [val(r, c.a1, 30), val(r, c.a2, 30)];
+        const of = (c.ia >= 0 && outOf(t.heads[c.ia])) || '20';
+        e.total = c.ia >= 0 && !isBlank(r[c.ia]) ? val(r, c.ia, of) : (p1 !== null && p2 !== null ? `${Math.round(((p1 + p2) / 60) * 20 * 100) / 100} of ${of}` : 'not published');
+      } else if (c.cia >= 0 || c.tot >= 0) {
+        e.none = 'No internal assessment for this subject';
+        e.labs = [val(r, c.cia, c.cia >= 0 ? outOf(t.heads[c.cia]) : null), val(r, c.tot, c.tot >= 0 ? outOf(t.heads[c.tot]) : null)];
+      } else e.none = c.att >= 0 ? 'No marks on this page' : 'No attendance or marks on this page';
+      out.push(e);
+    }
+  }
+  return out;
+};
+const ciaPanel = () => page.run(() => Array.from(document.querySelectorAll('#sv-panel .sv-score')).map((li) => {
+  const e = { name: li.querySelector('.sv-score-name').textContent.trim(), att: li.querySelector('.sv-score-att strong')?.textContent.trim() ?? null };
+  const lines = Array.from(li.querySelectorAll('.sv-score-line')).map((l) => l.lastElementChild.textContent.trim());
+  const tot = li.querySelector('.sv-score-total'), none = li.querySelector('.sv-score-none');
+  if (lines.length) { e.lines = lines; e.total = tot?.querySelector('strong')?.textContent.trim() ?? null; }
+  if (none) { e.none = none.textContent.trim(); if (tot) e.labs = Array.from(tot.querySelectorAll('strong')).map((x) => x.textContent.trim()); }
+  return e;
+}));
+// number of numeric IA cells on the page: the check must have something real to compare
+const numericIaCells = async () => { let n = 0; for (const t of await tablesOf()) { const hh = t.heads.map((x) => x.toLowerCase()); const idx = hh.map((x, i) => (/^(ia-?\s*[12]|internal assessment)/.test(x) ? i : -1)).filter((i) => i >= 0); for (const r of t.rows) if (r.length === t.heads.length) for (const i of idx) if (num(r[i]) !== null) n++; } return n; };
 const hi = (h, re) => h.findIndex((x) => re.test(x.toLowerCase()));
-await check('A5', 'CIA Overall: stored attendance % and IA values = page cells; "-" stored as not published', async () => {
+await check('A5', 'CIA Overall: every numeric cell on the page (as printed) is in the panel and in storage; only real "-" cells say not published', async () => {
   await goHash('#/assessment-angular/assessment/student/scores/overall');
   await sleep(2500); await panelText();
-  const exp = [];
+  const real = await numericIaCells();
+  if (real === 0) return { ok: false, why: 'cannot verify: the page has no numeric IA cell, so this run proves nothing (not counted as a pass)' };
+  const exp = await ciaExpect();
+  await until(async () => same(exp, await ciaPanel()), 6000, 250);
+  const got = await ciaPanel(), bad = [];
+  if (exp.length !== got.length) bad.push(`cards ${got.length} vs page rows ${exp.length}`);
+  exp.forEach((e, i) => { if (!same(e, got[i])) bad.push(`row ${i + 1} (${e.name.slice(0, 18)}): page expects ${JSON.stringify(e).slice(0, 160)} panel shows ${JSON.stringify(got[i]).slice(0, 160)}`); });
+  // a numeric IA cell must never be shown as not published
+  const falseNP = exp.filter((e, i) => e.lines && got[i] && e.lines.some((x, j) => x !== 'not published' && got[i].lines && got[i].lines[j] === 'not published')).length;
+  if (falseNP) bad.push(`${falseNP} subject(s): a numeric IA cell shown as "not published"`);
+  // storage: every numeric cell, compared as numbers
+  const stored = (await getStore()).svyasaScores?.cia?.rows || [];
+  let i = 0;
   for (const t of await tablesOf()) {
-    const iN = hi(t.heads, /^subjects?$/); if (iN < 0) continue;
-    const ix = { att: hi(t.heads, /^attendance/), a1: hi(t.heads, /^ia-?\s*1$/), a2: hi(t.heads, /^ia-?\s*2$/) };
-    for (const r of t.rows) if (r.length === t.heads.length) exp.push({ name: r[iN], att: ix.att >= 0 ? num(r[ix.att]) : null, ia1: ix.a1 >= 0 ? num(r[ix.a1]) : null, ia2: ix.a2 >= 0 ? num(r[ix.a2]) : null });
+    const hh = t.heads.map((x) => x.toLowerCase()); if (!hh.some((x) => /^subjects?$/.test(x))) continue;
+    const col = (re) => hh.findIndex((x) => re.test(x));
+    const keys = { att: col(/^attendance/), ia1: col(/^ia-?\s*1$/), ia2: col(/^ia-?\s*2$/), iaPage: col(/^internal assessment/), cia: col(/^cia/), total: col(/^total/) };
+    for (const r of t.rows) { if (r.length !== t.heads.length) continue; const s1 = stored[i++]; if (!s1) { bad.push('stored row missing'); continue; } for (const [k, ci] of Object.entries(keys)) if (ci >= 0 && num(r[ci]) !== s1[k]) bad.push(`stored ${k} of row ${i}: page ${num(r[ci])} stored ${s1[k]}`); }
   }
-  await until(async () => (await getStore()).svyasaScores?.cia?.rows?.length === exp.length, 5000);
-  const got = ((await getStore()).svyasaScores?.cia?.rows || []).map((r) => ({ name: r.name, att: r.att, ia1: r.ia1, ia2: r.ia2 }));
-  const ok = exp.length > 0 && same(got, exp);
-  return { ok, why: ok ? '' : `page rows=${exp.length} stored=${got.length}` + (got.length === exp.length ? ' (values differ)' : '') };
+  await page.shot(path.join(EVID, 'mode-cia-check.png'));
+  return { ok: bad.length === 0, note: `${real} numeric IA cells compared`, why: bad.slice(0, 4).join(' | ') };
 });
 
 // ── A6 ──────────────────────────────────────────────────────────────
@@ -317,8 +367,8 @@ await goHash(SUBJECTWISE); await toAll(); await sleep(1500);
 const nonAttSelects = () => page.run(() => Array.from(document.querySelectorAll('select')).filter((x) => !x.closest('app-subject-wise-attendance')).map((x) => ({ text: x.options[x.selectedIndex]?.textContent.trim() || '', n: x.options.length })));
 const readingLine = async () => (await panelText()).match(/Reading: [^|]*?(?= (?:Data read|Do not|IA marks|No IA|No results|\d+ courses?|Viewing|Live|Shown|Refresh)|$)/)?.[0] || '';
 const hdr = () => page.run(() => document.getElementById('sv-reading')?.textContent.trim() || '');
-const ciaFromPanel = () => page.run(() => Array.from(document.querySelectorAll('#sv-panel .sv-score')).map((li) => { const lines = Array.from(li.querySelectorAll('.sv-score-line')).map((l) => l.lastElementChild.textContent.trim()); return { name: li.querySelector('.sv-score-name').textContent.trim(), att: li.querySelector('.sv-score-att strong').textContent.trim(), ia1: lines[0], ia2: lines[1] }; }));
-const ciaFromPage = async () => { const exp = []; for (const t of await tablesOf()) { const iN = hi(t.heads, /^subjects?$/); if (iN < 0) continue; const ix = { att: hi(t.heads, /^attendance/), a1: hi(t.heads, /^ia-?\s*1$/), a2: hi(t.heads, /^ia-?\s*2$/) }; for (const r of t.rows) if (r.length === t.heads.length) { const att = ix.att >= 0 ? num(r[ix.att]) : null, a1 = ix.a1 >= 0 ? num(r[ix.a1]) : null, a2 = ix.a2 >= 0 ? num(r[ix.a2]) : null; exp.push({ name: r[iN], att: att === null ? 'not published' : att + '%', ia1: a1 === null ? 'not published' : `${a1} of 30`, ia2: a2 === null ? 'not published' : `${a2} of 30` }); } } return exp; };
+const ciaFromPanel = ciaPanel;
+const ciaFromPage = ciaExpect;
 
 await check('A7a', 'Attendance -> CIA Overall -> University Exam -> Attendance: the header names each page and the panel values equal the page cells', async () => {
   const bad = [];
@@ -329,6 +379,7 @@ await check('A7a', 'Attendance -> CIA Overall -> University Exam -> Attendance: 
   await page.run((h) => { location.hash = h; }, '#/assessment-angular/assessment/student/scores/overall');
   const sem = async () => (await nonAttSelects())[0]?.text || '';
   const cia = await until(async () => { const exp = await ciaFromPage(); const got = await ciaFromPanel(); return exp.length > 0 && same(exp, got) && (await hdr()) === `Reading: CIA Overall · ${await sem()}` && exp; }, 8000, 250);
+  if (cia.v && (await numericIaCells()) === 0 && !(cia.v.some((e) => e.att && e.att !== 'not published'))) bad.push('CIA: nothing real to compare');
   if (!cia.v) bad.push(`CIA: header="${await hdr()}" semester="${await sem()}" panelRows=${(await ciaFromPanel()).length} pageRows=${(await ciaFromPage()).length} valuesEqual=${same(await ciaFromPage(), await ciaFromPanel())}`);
   await page.shot(path.join(EVID, 'mode-cia.png'));
   // 3 University Exam
@@ -368,10 +419,11 @@ await check('A7c', 'CIA semester dropdown: the panel follows within 3 s', async 
   const t0 = Date.now();
   await page.run((v) => { const s = Array.from(document.querySelectorAll('select')).find((x) => !x.closest('app-subject-wise-attendance')); s.value = v; s.dispatchEvent(new Event('change', { bubbles: true })); }, other.v);
   const follow = await until(async () => (await hdr()) === `Reading: CIA Overall · ${other.t}` && same(await ciaFromPage(), await ciaFromPanel()), 3000, 150);
+  const realIn = (await ciaFromPage()).some((e) => e.att && e.att !== 'not published');
   const ms = Date.now() - t0;
   await page.run((v) => { const s = Array.from(document.querySelectorAll('select')).find((x) => !x.closest('app-subject-wise-attendance')); s.value = v; s.dispatchEvent(new Event('change', { bubbles: true })); }, opts.cur); await sleep(2500);
   await goHash(SUBJECTWISE);
-  return { ok: !!follow.v, note: `followed in ${ms} ms`, why: follow.v ? '' : `header="${await hdr()}" expected semester="${other.t}"` };
+  return { ok: !!follow.v && realIn, note: `followed in ${ms} ms`, why: follow.v && realIn ? '' : !realIn ? 'nothing real to compare in the other semester' : `header="${await hdr()}" expected semester="${other.t}"` };
 });
 await check('A8', 'own account: never a "Different student detected" prompt; guard stored as a hash', async () => {
   const st = await getStore(); const g = st.svyasaGuard;

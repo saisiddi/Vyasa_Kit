@@ -321,3 +321,11 @@
 .sv-nx-warn { display: inline-flex; align-items: center; gap: 4px; flex-basis: 100%; color: var(--sv-edge); font-weight: 500; }
 .sv-nx-warn .sv-i { color: var(--sv-edge); }
 .sv-warnrow { border-color: color-mix(in srgb, var(--sv-edge) 60%, var(--sv-border)); }
+
+.sv-score-none { font-size: 14px; color: var(--sv-muted); padding: 4px 0; }
+.sv-nx-label { color: var(--sv-muted); }
+.sv-next-full { display: flex; flex-direction: column; gap: 4px; font-size: 12px; margin-bottom: 12px; color: var(--sv-muted); }
+.sv-next-full b { font-weight: 500; color: var(--sv-text); }
+.sv-next-full .sv-nx-up strong { color: var(--sv-safe); font-weight: 600; }
+.sv-next-full .sv-nx-down strong { color: var(--sv-danger); font-weight: 600; }
+.sv-next { align-items: baseline; }

@@ -90,11 +90,11 @@ try {
   await b.eval(`localStorage.setItem('stub:svyasaSettings', JSON.stringify({ autoCalendar: true }))`);
   await b.eval(`location.hash = '#/assessment-angular/assessment/student/scores/overall'`); await b.sleep(2500); p = await panel();
   check('CIA page: header names the page and semester', p.includes('Reading: CIA Overall · Semester 1'), p.slice(0, 300));
-  check('CIA page: headline, IA bars out of 30, not published for "-"', p.includes('IA marks are published for 1 of 2 subjects.') && p.includes('24 of 30') && p.includes('not published'), p.slice(0, 600));
+  check('CIA page: headline, IA bars out of 30, not published for "-"', p.includes('IA marks are published for 1 of 2 subjects.') && p.includes('24.0 of 30') && p.includes('14.00 of 20') && p.includes('not published'), p.slice(0, 600));
   check('CIA page: no attendance verdict shown here', !p.includes('Do not skip') && !p.includes('Recent changes'), p.slice(0, 300));
   await evid('4-cia');
   await b.eval(`const s=document.getElementById('sem'); s.value='Semester 2'; s.dispatchEvent(new Event('change',{bubbles:true}))`); await b.sleep(2500); p = await panel();
-  check('CIA semester change: the panel follows', p.includes('Reading: CIA Overall · Semester 2') && p.includes('28 of 30'), p.slice(0, 300));
+  check('CIA semester change: the panel follows', p.includes('Reading: CIA Overall · Semester 2') && p.includes('28.0 of 30'), p.slice(0, 300));
   // another page: slim tab
   await b.eval(`location.hash = '#/somewhere-else'`); await b.sleep(2500);
   const slim = await b.eval(`({ hidden: document.getElementById('sv-panel').classList.contains('sv-panel-hidden'), slim: document.getElementById('sv-toggle').classList.contains('sv-slim'), text: document.getElementById('sv-toggle').textContent })`);
