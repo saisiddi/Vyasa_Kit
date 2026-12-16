@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 VERSION=$(node -p "require('./manifest.json').version")
-OUT="dist/bunk-calculator-${VERSION}.zip"
+OUT="dist/vyasa-kit-${VERSION}.zip"
 source scripts/extension-files.sh
 for f in "${FILES[@]}"; do [ -f "$f" ] || { echo "missing $f" >&2; exit 1; }; done
 rm -rf dist && mkdir dist

@@ -76,7 +76,7 @@ function svStats(present, total) {
   if (!(total > 0)) return { pct: 0, canBunk: 0, needToAttend: 0, status: 'safe', margin: 0 };
   const M = MIN_PERCENT;
   const meets = 100 * present >= M * total;
-  const raw = Math.round((present / total) * 1000) / 10;
+  const raw = Math.floor((1000 * present) / total) / 10; // truncated like every other percentage shown
   const canBunk = meets ? Math.floor((100 * present) / M) - total : 0;
   const needToAttend = meets ? 0 : Math.ceil((M * total - 100 * present) / (100 - M));
   return {
@@ -85,7 +85,7 @@ function svStats(present, total) {
     canBunk,
     needToAttend,
     margin: canBunk > 0 ? canBunk : -needToAttend, // +n = can skip, −n = must attend
-    status: meets ? (raw >= M + 10 ? 'safe' : 'edge') : raw >= M - 10 ? 'warn' : 'danger',
+    status: meets ? (100 * present >= (M + 10) * total ? 'safe' : 'edge') : 100 * present >= (M - 10) * total ? 'warn' : 'danger',
   };
 }
 

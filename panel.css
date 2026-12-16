@@ -68,7 +68,7 @@
 }
 #sv-toggle:hover { background: var(--sv-cta-hi) !important; }
 #sv-toggle.sv-panel-hidden { right: 0 !important; }
-#sv-toggle:focus-visible { outline: 2px solid var(--sv-info) !important; outline-offset: -4px !important; }
+#sv-toggle:focus-visible { outline: 2px solid #fff !important; outline-offset: -4px !important; }
 
 /* ── Base for shared content ───────────────────────────────────── */
 .sv-root, .sv-root * { box-sizing: border-box; margin: 0; padding: 0; font-family: inherit; }
@@ -157,6 +157,7 @@
 .sv-nx-down strong { color: var(--sv-below-t); font-weight: 500; }
 .sv-nx-warn { display: inline-flex; align-items: center; gap: 4px; flex-basis: 100%; color: var(--sv-risk-t); font-weight: 500; }
 .sv-nx-warn .sv-i { color: var(--sv-risk-t); }
+.sv-row.sv-selected { border-color: var(--sv-info); }
 .sv-warnrow { border-color: color-mix(in srgb, var(--sv-risk) 60%, var(--sv-border)); }
 
 /* expanded part: facts, "→ X%" values, planner. Height animates where the browser supports it. */
@@ -218,8 +219,8 @@ button.sv-cal-day:hover { border-color: var(--sv-border); }
 .sv-dots { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; }
 .sv-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; border: 1px solid var(--sv-text-3); }
 .sv-dot-p { background: var(--sv-safe); border-color: var(--sv-safe); }
-.sv-dot-a { background: var(--sv-below); border-color: var(--sv-below); }
-.sv-dot-u { background: var(--sv-text-3); border-color: var(--sv-text-3); }
+.sv-dot-a { background: var(--sv-below); border-color: var(--sv-below); border-radius: 2px; } /* square: not colour alone */
+.sv-dot-u { background: transparent; border-color: var(--sv-text-3); } /* hollow */
 .sv-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 12px; font-size: 12px; color: var(--sv-text-2); }
 .sv-day-list { margin-top: 12px; padding: 12px; border-radius: 8px; background: var(--sv-surface); border: 1px solid var(--sv-border); font-size: 13px; }
 .sv-sync { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; padding: 4px 12px; border-radius: 8px; background: var(--sv-surface-2); font-size: 13px; }

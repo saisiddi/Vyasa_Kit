@@ -224,17 +224,17 @@ await check('A4', 'Calendar auto-read: waits 2 s idle, >=400 ms between days, sh
   const openAfter = await page.run(() => document.querySelectorAll('mwl-calendar-month-cell.cal-open').length);
   await page.shot(path.join(EVID, 'mode-calendar.png'));
   if (!full.v) { const r0 = (await getStore()).svyasaLedger?.days?.[code] || {}; return { ok: false, why: `extension did not store every day within 40 s (${days.length} days on screen, header=${ym && ym.join(' ')}, stored keys=${Object.keys(r0).length}, keysMatching=${days.filter((x) => r0[keyOf(ym, x.d)]).length}, listsMatchingCount=${days.filter((x) => r0[keyOf(ym, x.d)]?.s?.length === x.n).length}, script-visible clicks=${(await clickTimes()).length}, panel='${(await panelText()).slice(0, 120)}')` }; }
-  const rec = (await getStore()).svyasaLedger.days[code]; let mismatches = 0;
+  const rec = (await getStore()).svyasaLedger.days[code]; let mismatches = 0; var A4dbg;
   for (const x of days) {  // answer key: now the SCRIPT opens each day (a real click) and reads what the page shows
     const pos = await page.run((d) => { const c = Array.from(document.querySelectorAll('mwl-calendar-month-cell.cal-in-month.cal-has-events')).find((e) => parseInt(e.querySelector('.cal-day-number').textContent, 10) === d); c.scrollIntoView({ block: 'center' }); const r = c.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }, x.d);
     await page.click(pos.x, pos.y); await sleep(900);
-    const shown = (await page.run(() => Array.from(document.querySelectorAll('.cal-open-day-events .cal-event-title')).map((e) => e.textContent.trim()))).map((t) => t[0]).join('');
-    if (shown !== rec[keyOf(ym, x.d)].s) mismatches++;
+    const shown = (await until(async () => { const r = await page.run((n) => { const c = document.querySelector('mwl-calendar-month-cell.cal-open'); const wrap = c && c.closest('.cal-cell-row') && c.closest('.cal-cell-row').parentElement; const blocks = wrap ? Array.from(wrap.querySelectorAll('.cal-open-day-events')).filter((b) => !b.closest('.ng-animating,.ng-leave')) : []; const t = blocks.length ? Array.from(blocks[blocks.length - 1].querySelectorAll('.cal-event-title')).map((e) => e.textContent.trim()[0]).join('') : ''; return t.length === n ? t : null; }, x.n); return r; }, 3000, 150)).v || '';
+    if (shown !== rec[keyOf(ym, x.d)].s) { mismatches++; (A4dbg ||= []).push(`d${x.d}: page="${shown}" stored="${rec[keyOf(ym, x.d)].s}" n=${x.n} at=${Math.round(pos.x)},${Math.round(pos.y)}`); }
     const again = await page.run(() => { const q = document.querySelector('mwl-calendar-month-cell.cal-open')?.getBoundingClientRect(); return q && { x: q.x + q.width / 2, y: q.y + q.height / 2 }; });
     if (again) { await page.click(again.x, again.y); await until(async () => !(await page.run(() => document.querySelector('mwl-calendar-month-cell.cal-open'))), 2000, 200); }
   }
   const ok = early === 0 && minGap >= 400 && openAfter === 0 && mismatches === 0 && sawProgress && sawStop && times.length >= days.length;
-  return { ok, note: `${days.length} days, ${times.length} script clicks, smallest gap ${minGap} ms`, why: ok ? '' : `clicksInFirst1.5s=${early} minGap=${minGap} openAfter=${openAfter} mismatches=${mismatches}/${days.length} progressLine=${sawProgress} stopButton=${sawStop}` };
+  return { ok, note: `${days.length} days, ${times.length} script clicks, smallest gap ${minGap} ms`, why: ok ? '' : `clicksInFirst1.5s=${early} minGap=${minGap} openAfter=${openAfter} mismatches=${mismatches}/${days.length} progressLine=${sawProgress} ${(A4dbg || []).slice(0, 3).join(' | ')} stopButton=${sawStop}` };
 });
 
 await check('A4b', 'Calendar auto-read: a click during the run stops it, and it does not restart', async () => {
@@ -259,8 +259,9 @@ await check('A4b', 'Calendar auto-read: a click during the run stops it, and it 
 await check('A4c', 'Auto-read OFF: the extension clicks nothing', async () => {
   const code = A4course.v.split('|')[0].trim().toUpperCase();
   await setAuto(true); await clearDays(code); await reloadFresh();
-  const tick = async () => { const box = await page.run(() => { const e = document.getElementById('sv-autocal'); e.scrollIntoView({ block: 'center' }); const q = e.getBoundingClientRect(); return { x: q.x + q.width / 2, y: q.y + q.height / 2 }; }); await page.click(box.x, box.y); await sleep(500); };
-  await tick();                                           // OFF
+  // the panel redraws itself while a calendar run is in progress, which can swallow a click: click until the box shows the wanted state
+  const tick = async (wantChecked) => { for (let k = 0; k < 4; k++) { const box = await page.run(() => { const e = document.getElementById('sv-autocal'); e.scrollIntoView({ block: 'center' }); const q = e.getBoundingClientRect(); return { x: q.x + q.width / 2, y: q.y + q.height / 2, on: e.checked }; }); if (box.on === wantChecked) break; await page.click(box.x, box.y); await sleep(700); } };
+  await tick(false);                                      // OFF
   const saved = (await getStore()).svyasaSettings?.autoCalendar === false;
   await clickLog();
   await openCalendarFor(A4course);
@@ -268,7 +269,7 @@ await check('A4c', 'Auto-read OFF: the extension clicks nothing', async () => {
   const clicks = (await clickTimes()).length;
   const note = (await panelText()).includes('Auto-read is off');
   await page.shot(path.join(EVID, 'A4c-off.png'));
-  await tick();                                           // back ON
+  await tick(true);                                       // back ON
   const back = (await getStore()).svyasaSettings?.autoCalendar !== false;
   await toAll();
   const ok = saved && clicks === 0 && note && back;
@@ -523,7 +524,8 @@ const a11yProbe = () => {
 };
 const tabWalk = async () => {
   const out = []; const key = async (type) => page.send('Input.dispatchKeyEvent', { type, key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
-  await page.run(() => { document.getElementById('sv-panel').focus(); document.activeElement?.blur?.(); const f = document.getElementById('sv-panel').querySelector('button,select,input,summary,a[href]'); f && f.focus(); });
+  await page.run(() => { document.activeElement?.blur?.(); const f = document.getElementById('sv-panel').querySelector('button,select,input,summary,a[href]'); f && f.focus(); });
+  await key('keyDown'); await key('keyUp'); await sleep(60); await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9, modifiers: 8 }); await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9, modifiers: 8 }); await sleep(60); // Tab then Shift+Tab: the first stop is reached by keyboard, as a real user would
   for (let i = 0; i < 40; i++) {
     const st = await page.run(() => { const a = document.activeElement, p = document.getElementById('sv-panel'); if (!a || !p.contains(a)) return { out: true }; const cs = getComputedStyle(a), r = a.getBoundingClientRect(); return { y: Math.round(r.top + p.scrollTop), id: a.id || a.className || a.tagName, ring: cs.outlineStyle !== 'none' && parseFloat(cs.outlineWidth) >= 1.5 && cs.outlineColor !== 'rgba(0, 0, 0, 0)', blue: /\(5[0-9], 1[34]\d, 22\d\)|\(55, 138, 221\)/.test(cs.outlineColor) }; });
     if (st.out) break; out.push(st); await key('keyDown'); await key('keyUp'); await sleep(60);

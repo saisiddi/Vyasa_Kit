@@ -30,7 +30,10 @@ chrome.runtime.onMessage.addListener((msg, sender) => {
 refreshBadge();
 // 1.1.x kept one unlabelled attendance record. v1.2 ties the record to a guard (see ledger.js); a record without one
 // has an unknown owner, so it is dropped and the next read of My Attendance replaces it.
-chrome.runtime.onInstalled.addListener(() => {
+chrome.runtime.onInstalled.addListener((d) => {
+  // only when updating from before 1.2: later updates keep the saved record
+  const [maj, min] = String(d && d.previousVersion || '0.0').split('.').map(Number);
+  if (!d || d.reason !== 'update' || !(maj < 1 || (maj === 1 && min < 2))) return;
   chrome.storage.local.get(['svyasaGuard', 'svyasaAttendance'], (r) => {
     if (!chrome.runtime.lastError && r.svyasaAttendance && !r.svyasaGuard) chrome.storage.local.remove(['svyasaAttendance', 'svyasaView']);
   });

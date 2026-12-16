@@ -1,6 +1,6 @@
 # Manual test checklist (live portal)
 
-Nothing here has been run against the live S-VYASA portal yet.
+Older sections below describe v1.1.x manual checks and are kept for history; the v1.2.0 live suite above supersedes them.
 
 ## Bug 1: open what-if row must survive a re-render
 1. Open My Attendance with the panel visible. Tap a subject to open its planner and press "+" twice (3 classes).
@@ -63,14 +63,13 @@ Automated: `node tests/settle.test.js`. How to load: run `scripts/package.sh`, t
 7. If the banner says "Viewing: unsupported view (dropdowns not found)" on the attendance page, the page's dropdowns are not found by the extension: send the Details line and say what the dropdowns look like.
 8. Only All subjects / Overall changes what the popup and badge show (unchanged rule).
 
-## v1.2 (branch v1.2): manual checks on the live portal (UNVERIFIED LIVE until you do them)
-Load: `scripts/package.sh`, then Load unpacked on `dist/unpacked` (or press reload). F5 on the portal after every reload.
-1. **Views (2 min).** My Attendance. Panel top line reads "Viewing: All subjects / Overall". Pick a course: "Reading selected view..." then "Viewing: <course full name> / Overall", "Filtered view: showing your last full read", a "Selected subject" section, month rows August to December in order. Pick Calendar View: "Viewing: <course> / Calendar View" and a "Calendar ... seen on portal" table. Pick another course, then All Courses: the numbers in the popup never changed while filtered. Footer "Details" shows the view type.
-2. **Calendar record (1 min).** In Calendar View click one day that has a badge: the panel table for that day changes from "open this day to see" to Present/Absent. Dashboard > Calendar record shows it.
-3. **Attendance Book (2 min).** Read All Courses once, reload the page: banner "No change since your last visit". After faculty mark a class and you reload: "Recent changes" shows what changed in plain words. Open two portal tabs and reload both: no error, one ledger.
-4. **Different student (1 min, optional).** Needs a second login: the panel asks "Different student detected. Start a new record?" and nothing is saved until you answer.
-5. **Scores (2 min).** Open Score > CIA Overall, then University Exam (pick the year with results). Open the dashboard from the panel or popup: Internal marks and Results fill in; SGPA and CGPA stay off until you enter rules.
-6. Footer version should read v1.1.10 until Phase 6 bumps it.
+## v1.2.0: automated and live checks
+Unit tests: `for t in tests/*.test.js; do node $t; done` (synthetic data only). Synthetic page: `node tools/demo/e2e12.mjs` (headless Chromium, invented data).
+Live (needs the rig and a logged-in portal tab; the page is the answer key, every check compares against an independent read of the page):
+1. `bash scripts/live-rig.sh` builds into `private/rig-ext` and loads it in a separate Chromium (`~/.vyasa-rig-profile`, CDP port 9333). Log in once in that window.
+2. `node tools/live/accept.mjs` (about 10 minutes; `ONLY=A5` runs the checks starting with that id). Evidence goes to `private/evidence/live/` (git-ignored: it contains real data).
+3. Checks: B0 build and header; A1/A1b/A1c All Courses numbers, bars, next-class deltas; A2 course view; A3 month; A4/A4b/A4c calendar auto-read (timing, stop on input, setting off); A5 CIA strict; A6 University Exam; A7a-c page changes; A8 own account never prompts; A9 no console errors; A10 toolbar badge, colour and tooltip; A11 header per mode; A12 design screenshots (dark); A13 accessibility (AA contrast, tab order, focus ring, reflow at 320 px, targets of 24 px or more).
+Manual, optional: a second login to see "Different student detected. Start a new record?".
 
 ## Open, not fixed
 - **Stale data after a user switch** (Prompt 4, bug 2): only partly covered. The decrease/course-set guard asks before replacing, but a different student whose numbers are all higher is replaced silently, and the popup and badge show the previous student's data until the portal page is read. Needs the account-identity capture.

@@ -1,5 +1,3 @@
 # store/
 
-`promo-440x280.png` (text only: name and tagline, no portal data) and `screenshot-1..5.png` (1280x800, synthetic demo data labelled "Sample data"; regenerate with `tools/demo/shots.mjs`).
-
-The earlier screenshots were removed from the repo because they showed the author's name and numbers that may have come from a real panel. Take **new synthetic or blurred screenshots** (1280x800) as described in `../SCREENSHOTS_TODO.md` and save them here as `screenshot-1.png` and so on. Use made-up subject names and counts, never your own.
+`promo-440x280.png` and `screenshot-1..5.png` (1280x800) are generated from the final build on the synthetic demo page (`tools/demo/promo.mjs`, `tools/demo/shots.mjs`): invented subjects and numbers, the ring logo, no S-VYASA marks, no real data. `icon-128.png` is the store icon from `scripts/make-icons.sh`.

@@ -8,19 +8,19 @@ const SCR = '' + (process.env.TMPDIR || '/tmp') + '/vk-demo';
 const FR = `${SCR}/frames`;
 fs.rmSync(FR, { recursive: true, force: true }); fs.mkdirSync(FR, { recursive: true });
 const OUT = new URL('../../video/vyasa-kit-demo.mp4', import.meta.url).pathname;
-const BASE = 'http://127.0.0.1:8765/tools/demo/index.html?toolbar=1';
+const BASE = 'http://127.0.0.1:8765/tools/demo/portal.html?demo=1';
 const srv = await startServer();
-const b = await launch({ width: 960, height: 540 });
+const b = await launch({ width: 960, height: 540, port: 9555 });
 const W = 960, H = 540; // CSS px; device scale 2 => 1920x1080 frames
 
 const OVERLAY = `(()=>{
 const st=document.createElement('style');st.textContent=\`
-#vk-cap{position:fixed;left:20px;bottom:20px;max-width:540px;background:rgba(10,6,7,.92);color:#fff;font:600 20px/1.3 "Noto Sans","Adwaita Sans",sans-serif;padding:12px 18px;border-radius:10px;z-index:2147483647;transition:opacity .35s;opacity:0}
+#vk-cap{position:fixed;left:20px;bottom:20px;max-width:540px;background:#1a1a1e;border:1px solid #2c2c32;color:#fff;font:500 20px/1.3 "Noto Sans","Adwaita Sans",sans-serif;padding:12px 18px;border-radius:10px;z-index:2147483647;transition:opacity .35s;opacity:0}
 #vk-cur{position:fixed;left:0;top:0;width:26px;height:26px;pointer-events:none;z-index:2147483647;transform:translate(-100px,-100px)}
-.vk-ring{position:fixed;width:34px;height:34px;margin:-17px 0 0 -17px;border:3px solid #ffd27a;border-radius:50%;pointer-events:none;z-index:2147483647;animation:vkr .5s ease-out forwards}
+.vk-ring{position:fixed;width:34px;height:34px;margin:-17px 0 0 -17px;border:3px solid #378ADD;border-radius:50%;pointer-events:none;z-index:2147483647;animation:vkr .5s ease-out forwards}
 @keyframes vkr{from{transform:scale(.3);opacity:1}to{transform:scale(1.6);opacity:0}}
-#vk-card{position:fixed;inset:0;background:radial-gradient(120% 120% at 15% 10%,#4a1517 0%,#241012 45%,#120d0e 100%);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;z-index:2147483647;text-align:center;transition:opacity .6s;font-family:"Noto Sans","Adwaita Sans",sans-serif}
-#vk-card h1{font-size:46px;margin:0;font-weight:700}#vk-card p{font-size:22px;margin:0;color:#f0e3e0}#vk-card .t{font-size:19px;color:#ffd27a;font-weight:600}
+#vk-card{position:fixed;inset:0;background:#121214;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;z-index:2147483647;text-align:center;transition:opacity .6s;font-family:"Noto Sans","Adwaita Sans",sans-serif}
+#vk-card h1{font-size:46px;margin:0;font-weight:500}#vk-card p{font-size:22px;margin:0;color:#a3a3ab}#vk-card .t{font-size:19px;color:#8a8a91;font-weight:400}
 \`;document.head.appendChild(st);
 const cap=document.createElement('div');cap.id='vk-cap';document.body.appendChild(cap);
 const cur=document.createElement('div');cur.id='vk-cur';cur.innerHTML='<svg viewBox="0 0 24 24" width="26" height="26"><path d="M3 2l17 8-7.5 2L9 20z" fill="#fff" stroke="#111" stroke-width="1.6" stroke-linejoin="round"/></svg>';document.body.appendChild(cur);
@@ -67,34 +67,29 @@ try {
   await b.eval('__cardOff()'); await b.sleep(700);
   await cap('Open your attendance page and the panel appears', 3300);   // (b)
   await b.eval('__cap("")');
-  await cap('Your weakest subject sets the verdict', 3200);             // (c)
-  await b.eval(`__cap("Every subject against the 75% line")`);
-  await scrollPanel(await b.eval(`(()=>{const p=document.getElementById('sv-panel');const t=p.querySelector('.sv-section-title');return p.scrollTop+t.getBoundingClientRect().top-p.getBoundingClientRect().top-p.querySelector('.sv-header').getBoundingClientRect().height-8})()`), 3200);
+  await cap('How many subjects are below 75%, and what the worst one needs', 3800);   // (c)
+  await b.eval(`__cap("Every subject, worst first")`);
+  await scrollPanel(await b.eval(`(()=>{const p=document.getElementById('sv-panel');const t=p.querySelector('.sv-section-hdr');return p.scrollTop+t.getBoundingClientRect().top-p.getBoundingClientRect().top-64})()`), 1400);
   await b.sleep(1800);
-  // (d) tap a subject, what-if planner
-  await cap('Tap a subject to plan: skip or attend a few classes', 1200);
+  // (d) open a subject: next-class effect and the planner
+  await cap('Open a subject to plan: attend or skip a few classes', 1200);
   let p = await ctr(`[...document.querySelectorAll('#sv-panel .sv-row')].find(x=>x.dataset.k==='DT').querySelector('.sv-row-btn')`);
   await clickAt(p.x, p.y); await b.sleep(500);
   for (let i = 0; i < 2; i++) { p = await ctr(`[...document.querySelectorAll('#sv-panel .sv-row')].find(x=>x.dataset.k==='DT').querySelector('.sv-step[data-d="1"]')`); await clickAt(p.x, p.y); await b.sleep(300); }
-  await scrollPanel(await b.eval(`(()=>{const p=document.getElementById('sv-panel');const r=[...p.querySelectorAll('.sv-row')].find(x=>x.dataset.k==='DT');return p.scrollTop+r.getBoundingClientRect().top-p.getBoundingClientRect().top-p.querySelector('.sv-header').getBoundingClientRect().height-8})()`), 900);
   await cap('3 classes: what skipping or attending would do to the percentage', 4200);
   p = await ctr(`[...document.querySelectorAll('#sv-panel .sv-row')].find(x=>x.dataset.k==='DT').querySelector('.sv-row-btn')`); await clickAt(p.x, p.y); await b.sleep(500);
-  // (e) toolbar badge
-  await b.eval(`__cap("")`); await scrollPanel(0, 600);
-  const bp = await ctr(`document.getElementById('badge')`);
-  await moveTo(bp.x, bp.y + 4, 800); await b.eval(`document.getElementById('tip').classList.add('on')`);
-  await cap('The toolbar badge: how many subjects are below 75%', 4200);
-  await b.eval(`document.getElementById('tip').classList.remove('on')`);
-  // (f) month, then a course
-  await cap('Pick a month on the page: the panel says it is a filtered view', 1000);
-  p = await ctr(`document.getElementById('month')`); await clickAt(p.x, p.y);
-  await b.eval(`__demo.setMonth('november')`); await b.sleep(1800);
-  await cap('Your saved numbers are not overwritten and the verdict is dimmed', 3800);
-  await cap('Same for a single course', 900);
-  p = await ctr(`document.getElementById('course')`); await clickAt(p.x, p.y);
-  await b.eval(`__demo.setCourse('SYN-AM')`); await b.sleep(1800);
-  await cap('Back to all courses and the panel reads the full data again', 3000);
-  await b.eval(`__demo.pick('all','all')`); await b.sleep(2200);
+  // (e) calendar: auto-read fills the days while idle
+  await b.eval(`__cap("")`); await scrollPanel(0, 500);
+  await cap('Pick a course and Calendar: the days fill in by themselves', 1200);
+  await b.eval(`(()=>{const s=document.getElementById('course');s.value='AM';s.dispatchEvent(new Event('change',{bubbles:true}))})()`); await b.sleep(1000);
+  await b.eval(`(()=>{const s=document.getElementById('mode');s.value='calendar';s.dispatchEvent(new Event('change',{bubbles:true}))})()`);
+  await cap('While you are idle it opens each day to read present or absent', 4500);
+  await cap('Stop it with one click, or turn it off in the footer', 3800);
+  // (f) CIA marks as printed
+  await b.eval(`location.hash='#/assessment-angular/assessment/student/scores/overall'`); await b.sleep(1500);
+  await cap('CIA marks exactly as printed; a dash is "not published", never zero', 4500);
+  await b.eval(`location.hash='#/attendance-angular/attendance/student/subjectwise'`); await b.sleep(1500);
+  await b.eval(`(()=>{const s=document.getElementById('course');s.value='all';s.dispatchEvent(new Event('change',{bubbles:true}))})()`); await b.sleep(2500);
   // (g) read-at time and stale warning
   await b.eval(`__cap("")`); await scrollPanel(0, 400); await b.sleep(300);
   await cap('"Data read" time is always shown', 3000);

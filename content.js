@@ -279,7 +279,7 @@ async function syncCalendarDays(course, cal) {
   const viewAtStart = svViewKey(svReadViewState(document));
   const sameScreen = () => { const now = svReadCalendar(document); return !!now && now.year === cal.year && now.month === cal.month && svViewKey(svReadViewState(document)) === viewAtStart && routeKind() === 'attendance'; };
   const originallyOpen = openDay();
-  let clicked = false;
+  let clicked = false, ours = null; // ours: the last day this run opened itself
   try {
     // wait until the calendar has been open and untouched for 2 s
     while (Date.now() - Math.max(lastInput, since) < CAL_IDLE_MS) {
@@ -295,7 +295,7 @@ async function syncCalendarDays(course, cal) {
       calUI.done += 1; renderPanel();
       const c = dayCells().find((x) => dayNum(x) === d);
       if (!c) continue;
-      if (!c.classList.contains('cal-open')) { c.click(); clicked = true; }
+      if (!c.classList.contains('cal-open')) { c.click(); clicked = true; ours = d; }
       for (let i = 0; i < 14 && !calAbort; i++) {
         await calSleep(150);
         const now = svReadCalendar(document);
@@ -304,12 +304,11 @@ async function syncCalendarDays(course, cal) {
       await calSleep(CAL_PAUSE_MS);
     }
   } finally {
-    // never leave a day open that the student did not have open
-    if (clicked && openDay() !== originallyOpen) {
-      const o = document.querySelector('mwl-calendar-month-cell.cal-open');
-      if (o) o.click();
-      if (originallyOpen !== null) { await calSleep(250); dayCells().find((x) => dayNum(x) === originallyOpen)?.click(); }
-    }
+    // Close only the day this run opened itself; a day the student opened since (their own click) stays as they left it.
+    const now = openDay();
+    const o = document.querySelector('mwl-calendar-month-cell.cal-open');
+    if (clicked && o && now === ours && now !== originallyOpen) o.click();
+    if (clicked && originallyOpen !== null && lastInput <= since && openDay() !== originallyOpen) { await calSleep(250); dayCells().find((x) => dayNum(x) === originallyOpen)?.click(); }
     // not retried after a stop: a student who stopped it (or changed the page) must not see it start again; turning the setting on again clears this
     calSyncing = false; calUI.running = false;
     renderPanel();
@@ -437,7 +436,7 @@ function statusHTML() {
   const fresh = isLive && !svFreshness(ts).stale;
   const when = Number.isFinite(ts) ? svWhen(ts) : '';
   const label = fresh ? `Live, read at ${when}` : when ? `Saved copy, read at ${when}${isLive ? ', may be out of date' : ''}` : 'Nothing read yet';
-  return `<span class="sv-status ${fresh ? 'sv-status-live' : 'sv-status-stale'}" role="status" aria-label="${svEsc(label)}" title="${svEsc(label)}"><span class="sv-sdot" aria-hidden="true"></span><span class="sv-status-time">${svEsc(when)}</span></span>`;
+  return `<span class="sv-status ${fresh ? 'sv-status-live' : 'sv-status-stale'}" role="status" aria-label="${svEsc(label)}" title="${svEsc(label)}"><span class="sv-sdot" aria-hidden="true"></span><span class="sv-status-time">${fresh ? 'Live' : 'Saved'} ${svEsc(when)}</span></span>`;
 }
 
 function headerHTML(withActions) {
@@ -458,8 +457,8 @@ function headerHTML(withActions) {
 
 function guardNoticeHTML() {
   return guard !== 'different' ? '' : `<div class="sv-notice sv-notice-ask" role="alert">
-      <p>Different student detected. Start a new record? The saved record stays untouched and nothing new is saved until you decide.</p>
-      <button class="sv-btn" id="sv-newrec" type="button">Start a new record</button></div>`;
+      <p>Different student detected. Start a new record? Starting a new record deletes the data saved on this browser. Until you decide, nothing new is saved.</p>
+      <button class="sv-btn" id="sv-newrec" type="button">Delete saved data and start a new record</button></div>`;
 }
 
 /** Notices above the page's mode: what is on screen, loading/failed, a different student, a changed total. */
@@ -469,7 +468,7 @@ function noticeHTML() {
   if (!svViewingText(svReadViewState(document)) && /attendance/i.test(location.hash)) parts.push('<div class="sv-viewing" role="status">Unsupported view: the dropdowns were not found.</div>');
   if (reading === 'reading') parts.push(`<div class="sv-notice" role="status">Reading ${svEsc(readingTarget())}…</div>`);
   if (reading === 'failed') parts.push('<div class="sv-notice sv-notice-error" role="alert">Couldn\'t read this page. Press F5.</div>');
-  if (attendanceData && svFreshness(attendanceData.scrapedAt).stale && routeKind() === 'attendance') parts.push('<div class="sv-notice" role="status">Open My Attendance to update.</div>');
+  if (attendanceData && svFreshness(attendanceData.scrapedAt).stale && routeKind() === 'attendance') parts.push('<div class="sv-notice" role="status">These numbers may be out of date. Press F5 to read this page again.</div>');
   parts.push(guardNoticeHTML());
   if (currentView === 'all') {
     const b = svBanner({ scrapedAt: attendanceData?.scrapedAt, ledger: ledgerData, visit });

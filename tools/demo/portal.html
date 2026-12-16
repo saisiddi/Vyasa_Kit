@@ -16,8 +16,10 @@
 <script src="/__stub.js"></script>
 <script>
 const $ = (id) => document.getElementById(id);
-const COURSES = [['AAA111', 'SAMPLE COURSE ONE', 'SCO'], ['BBB222', 'SAMPLE COURSE TWO', 'SCT'], ['CCC333', 'DEMO LAB', 'DL']];
-const TOTALS = { SCO: [30, 21], SCT: [28, 22], DL: [20, 18] };
+const DEMO = new URLSearchParams(location.search).has('demo'); // ?demo=1: eight invented subjects for the store screenshots and the video
+const COURSES = DEMO ? [['AM', 'APPLIED MATHEMATICS', 'AM'], ['PF', 'PHYSICS FUNDAMENTALS', 'PF'], ['DS', 'DATA STRUCTURES', 'DS'], ['ES', 'ENVIRONMENTAL STUDIES', 'ES'], ['DT', 'DESIGN THINKING', 'DT'], ['CS', 'COMMUNICATION SKILLS', 'CS'], ['BE', 'BASIC ELECTRONICS', 'BE'], ['YP', 'YOGA PRACTICE', 'YP']]
+  : [['AAA111', 'SAMPLE COURSE ONE', 'SCO'], ['BBB222', 'SAMPLE COURSE TWO', 'SCT'], ['CCC333', 'DEMO LAB', 'DL']];
+const TOTALS = DEMO ? { AM: [30, 21], PF: [28, 22], DS: [32, 24], ES: [20, 18], DT: [26, 19], CS: [22, 20], BE: [25, 23], YP: [18, 18] } : { SCO: [30, 21], SCT: [28, 22], DL: [20, 18] };
 const MONTHS = ['december', 'november', 'october', 'september', 'august'];
 const MONTH_ROWS = ['NOVEMBER', 'SEPTEMBER', 'AUGUST', 'DECEMBER', 'OCTOBER']; // the real page is not chronological
 const DAYS = { 10: [[5, 'P'], [6, 'A']], 12: [[2, 'A'], [8, 'P'], [9, 'PP'], [14, 'P']], 11: [[3, 'P'], [4, 'PA']] };

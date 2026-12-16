@@ -23,22 +23,15 @@ This tool is intended for **responsible academic planning**, not for bypassing i
 
 ## What It Does
 
-- Reads attendance data from the S-VYASA portal attendance page.
-- Calculates overall and subject-wise attendance percentages.
-- Shows how many classes can be missed while staying at or above **75%**.
-- Shows how many classes must be attended to recover to **75%** if below threshold.
-- Shows the effect of one more attended or missed class on each subject (+4.0% in one, +0.9% in another).
-- Includes a what-if planner: pick a subject and a number of classes to see the result.
-- Displays results in:
-  - a right-side in-page panel
-  - the extension popup
-  - a badge percentage on the extension icon
+- **My Attendance:** "N of M subjects below 75%", every subject worst first with how many classes you need to attend or can skip (per subject, integer arithmetic), "Next class: attend +x.x% · miss −x.x%", and a what-if planner.
+- **Month and course views**, and a **Calendar** with Present / Absent per class. By default it opens the day cells for you while you are idle (stops at your first click or key press; setting "Auto-read calendar days" turns it off).
+- **CIA Overall** (IA-1, IA-2, IA total as printed; "not published" only for a dash) and **University Exam** (grades, grade points, credits, SGPA when published).
+- A **toolbar badge**: red count below 75%, amber "!" (a miss would drop one below), green "+N" skippable classes, grey "?" (no data or older than 3 days), with a tooltip.
+- Everything shows in a right-side panel (dark theme), the popup and the toolbar icon.
 
 ## How It Works (High Level)
 
-The extension reads the attendance chart's accessibility table on the portal's attendance page. It makes no network requests and injects no page scripts.
-
-No automation is performed on your behalf. It only reads and computes attendance statistics.
+A content script reads the tables the portal already shows on the page you are viewing. It makes no network requests and injects no page scripts. The only clicks it makes on the portal are the calendar day cells of your own calendar (see above); it never submits or saves anything.
 
 ## Ethical Use Policy
 
@@ -53,16 +46,14 @@ If your institution updates policy requirements, always follow official policy o
 
 ## Privacy and Data Handling
 
-- Attendance data is stored locally in browser extension storage (`chrome.storage.local`).
-- The extension does not include external analytics, telemetry, fonts or any other network requests.
-- Data is scoped to your browser profile unless you manually share/export it.
-
-You are responsible for device/browser security and account safety.
+- Stored locally in `chrome.storage.local`: attendance figures and read history, per-date Present/Absent, CIA and University Exam values, a random salt plus a salted SHA-256 hash of your display name (used only to notice a different student on the same browser), and the setting "Auto-read calendar days". The name itself is never stored.
+- No analytics, telemetry, remote fonts or any other network requests.
+- "Clear saved data" (panel footer and popup) removes all of it except the setting. See `PRIVACY.md`.
 
 ## Permissions Used
 
-- `storage`: Save and update attendance values locally.
-- Content script on `https://svyasauniversity.dhi-edu.com/svyasa_svyasa/*` only: reads the attendance figures shown on that page and draws the side panel. No other site is accessed.
+- `storage`: save what is read, locally.
+- Content script on `https://svyasauniversity.dhi-edu.com/svyasa_svyasa/*` only. No `host_permissions`, `tabs`, `alarms` or `scripting`.
 
 ## Usage
 
@@ -70,9 +61,8 @@ You are responsible for device/browser security and account safety.
 2. Navigate to the subject-wise attendance page.
 3. Wait a moment for data to load.
 4. Check:
-   - overall attendance
-   - subject-wise status
-   - bunk/attend recommendations
+   - how many subjects are below 75%
+   - each subject's need/skip number and next-class effect
 
 ## Accuracy Notes
 
