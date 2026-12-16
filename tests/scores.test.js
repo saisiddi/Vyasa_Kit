@@ -92,5 +92,27 @@ t('a number is never turned into "not published": every numeric cell of the fixt
   }
 });
 
+// ── Edge cases ──
+t('comma decimals, extra spaces and blank cells', () => {
+  eq(['13,33', '22,0 /30', ' 22 . 0', '1 3.33', '\u00a0'].map(k.svNum), [13.33, 22, 22, 13.33, null]);
+  eq(['13,33', ' 22.0   /  30 '].map(k.svShown), ['13.33', '22.0']);
+  const r = k.svParseCia([tbl(CIA_H, ['1', ' Sample  ', ' 70 ', ' 22,0 /30', '18.0  /30', ' 13,33 ', '', ' '])])[0];
+  eq([r.att, r.ia1, r.ia2, r.iaPage, r.cia, r.total], [70, 22, 18, 13.33, null, null]); eq(r.odd, {}); eq(r.iaDiffers, false);
+});
+t('out-of-range IA cells stay numbers as printed, give no calculated total, and are never "not published"', () => {
+  const r = k.svParseCia([tbl(CIA_H, ['1', 'S', '70', '45 /30', '18', '19.5', '-', '-'])])[0];
+  eq([r.ia1, r.iaCalc, r.iaPage, r.iaDiffers], [45, null, 19.5, false]); eq(r.shown.ia1, '45'); eq(r.ia20, 19.5);
+});
+t('text that is not a number is kept as printed, not turned into a dash', () => {
+  const r = k.svParseCia([tbl(CIA_H, ['1', 'S', 'AB', 'Absent', '18', '-', '-', '-'])])[0];
+  eq([r.odd.att, r.odd.ia1, r.ia1], ['AB', 'Absent', null]);
+});
+t('zero is a published mark', () => { const r = k.svParseCia([tbl(CIA_H, ['1', 'S', '0', '0 /30', '0.0 /30', '0', '0', '0'])])[0]; eq([r.att, r.ia1, r.ia2, r.iaPage, r.ia20, r.shown.ia2], [0, 0, 0, 0, 0, '0.0']); });
+t('CGPA is never invented: a missing or out-of-range SGPA/CGPA is not published', () => {
+  eq(k.svParseUniExam(uni(['6', '6', '60', '40', '12', '0'])).sgpaPublished, false);
+  const r = k.svParseUniExam([tbl(UNI_H, ['A', 'T', '8', 'A', '4', '32']), tbl(PERF_H, ['Semester 1', '6', '6', '60', '40', '6.5', '0'])]);
+  eq([r.sgpaPublished, r.cgpaPublished, r.progressive], [true, false, null]);
+});
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
