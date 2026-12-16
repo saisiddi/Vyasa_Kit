@@ -330,7 +330,7 @@ const selectedText = (sel) => String(sel.options[sel.selectedIndex]?.textContent
 function scanScores() {
   const h = location.hash;
   const which = SV_SCORE_ROUTES.cia.test(h) ? 'cia' : SV_SCORE_ROUTES.uni.test(h) ? 'uni' : null;
-  if (!which) { scoreView = null; return; }
+  if (!which) { scoreView = null; lastScoreShown = ''; return; } // leaving a score page: coming back to the same content must show it again
   const tables = svReadTables(document);
   const selects = Array.from(document.querySelectorAll('select')).filter((x) => !x.closest('app-subject-wise-attendance')).map(selectedText);
   const entry = which === 'cia'

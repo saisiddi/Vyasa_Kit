@@ -490,7 +490,7 @@ await check('A10', 'toolbar: after a full read the badge text, colour and toolti
 
 await check('A11', 'header context line (#sv-reading) names the page in every mode, never "Reading:" or "Viewing:"', async () => {
   const bad = [];
-  for (const k of Object.keys(MODES)) { await MODES[k].go(); const r = await hdrOk(k); if (!r.ok) bad.push(`${k}: "${r.h}" expected "${r.w}"`); }
+  for (const k of Object.keys(MODES)) { await MODES[k].go(); await until(async () => (await hdrOk(k)).ok, 8000, 300); const r = await hdrOk(k); if (!r.ok) bad.push(`${k}: "${r.h}" expected "${r.w}"`); }
   await goHash(SUBJECTWISE); await toAll(); await openPanel();
   return { ok: bad.length === 0, why: bad.join(' | ') };
 });
