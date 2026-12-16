@@ -93,19 +93,19 @@ function svImpact(present, total) {
 }
 /**
  * Effect of the next period on one subject. w = classes the period counts for (1 unless the data says otherwise).
- * attend: (a+w)/(t+w) - a/t, miss: a/(t+w) - a/t, both in percentage points rounded to 1 decimal, never -0.
- * attendTo / missTo: the resulting percentage, cut (never rounded up) like every other percentage shown.
+ * Percentages are cut (never rounded up) to one decimal, as everywhere else in the panel. The delta is the
+ * difference of those SHOWN numbers, in whole tenths, so current + delta = new always adds up on screen.
  * dropsBelow: meets the threshold now, but missing the next period would put it below (integers: 100a < M(t+w)).
  */
 function svNext(a, t, w = 1) {
   if (!(t > 0)) return { none: true };
   const wt = w >= 1 ? Math.round(w) : 1;
-  const r = (x) => { const v = Math.round(x * 10) / 10; return v === 0 ? 0 : v; };
-  const cut = (p, q) => Math.floor((p * 1000) / q) / 10;
+  const tenths = (p, q) => Math.floor((p * 1000) / q); // truncated, in tenths of a percent
+  const cur = tenths(a, t), up = tenths(a + wt, t + wt), down = tenths(a, t + wt);
   return {
     none: false, w: wt,
-    attend: r(((a + wt) / (t + wt) - a / t) * 100), attendTo: cut(a + wt, t + wt),
-    miss: r((a / (t + wt) - a / t) * 100), missTo: cut(a, t + wt),
+    attend: (up - cur) / 10, attendTo: up / 10,
+    miss: (down - cur) / 10 + 0, missTo: down / 10, // + 0 turns -0 into 0
     dropsBelow: 100 * a >= MIN_PERCENT * t && 100 * a < MIN_PERCENT * (t + wt),
   };
 }
