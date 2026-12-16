@@ -191,20 +191,3 @@ function svChangesHTML(ledger, limit = 5) {
     <div>${svEsc(c.why)}</div>${c.subs.length ? `<div class="sv-chg-subs">${c.subs.map((x) => svEsc(`${x.k} ${sign(x.dT)} held, ${sign(x.dP)} present`)).join(' · ')}</div>` : ''}</li>`).join('');
   return `<details class="sv-changes"><summary>Recent changes <span class="sv-tag">inferred from your visits</span></summary><ol>${items}</ol></details>`;
 }
-
-/** What the Calendar View shows (merged with what was seen earlier for the same month). Labelled "seen on portal". */
-function svCalendarHTML(ledger, course, cal, note = '') {
-  if (!cal) return '';
-  const prefix = `${cal.year}-${svPad(cal.month)}-`;
-  const held = ledger.days[course] || {};
-  let keys = Object.keys(held).filter((k) => k.startsWith(prefix)).sort();
-  const rec = keys.length ? held : Object.fromEntries(cal.days.map((d) => [prefix + svPad(d.d), { n: d.n, ...(d.s ? { s: d.s } : {}) }]));
-  if (!keys.length) keys = Object.keys(rec).sort();
-  const month = SV_MONTHS[cal.month - 1].replace(/^./, (c) => c.toUpperCase());
-  const status = (s) => (s ? s.split('').map((c) => (c === 'P' ? 'Present' : 'Absent')).join(', ') : 'not read yet');
-  const rows = keys.map((k) => `<tr><th scope="row">${svEsc(`${month.slice(0, 3)} ${parseInt(k.slice(8), 10)}`)}</th><td>${rec[k].n}</td><td>${svEsc(status(rec[k].s))}</td></tr>`).join('');
-  return `<section class="sv-view-sec"><h2 class="sv-sec-title">Calendar: ${svEsc(month)} ${cal.year} <span class="sv-tag">seen on portal</span></h2>
-    ${rows ? `<table class="sv-mini"><thead><tr><th scope="col">Day</th><th scope="col">Classes</th><th scope="col">Status</th></tr></thead><tbody>${rows}</tbody></table>` : '<p class="sv-hint">No classes marked this month.</p>'}
-    ${note ? `<p class="sv-hint" role="status">${svEsc(note)}</p>` : ''}
-    <p class="sv-hint">Saved on this device only. The extension opens each day that has classes to read its Present or Absent list, then closes it again.</p></section>`;
-}

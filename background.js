@@ -24,11 +24,6 @@ chrome.storage.onChanged.addListener((changes, area) => {
 // Badge text does not survive a browser restart; restore it whenever the worker starts.
 refreshBadge();
 
-// The panel's "Open dashboard" button asks us to open the extension's own page (a web page cannot link to it directly).
-chrome.runtime.onMessage.addListener((msg, sender) => {
-  if (msg && msg.type === 'open-dashboard' && sender.id === chrome.runtime.id) chrome.tabs.create({ url: chrome.runtime.getURL('dashboard.html') });
-});
-
 // 1.1.x kept one unlabelled attendance record. v1.2 ties the record to a guard (see ledger.js); a record without one
 // has an unknown owner, so it is dropped and the next read of My Attendance replaces it.
 chrome.runtime.onInstalled.addListener(() => {

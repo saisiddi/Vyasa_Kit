@@ -3,7 +3,7 @@ const fs = require('fs');
 const vm = require('vm');
 const path = require('path');
 const read = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
-const k = vm.runInNewContext(read('scores.js') + '\n({ svParseCia, svIaTotal, svParseUniExam, svParsePerf, svSgpa, svCgpa, svRulesReady, svNum, svReadTables })');
+const k = vm.runInNewContext(read('scores.js') + '\n({ svParseCia, svIaTotal, svParseUniExam, svParsePerf, svNum, svReadTables })');
 let pass = 0, fail = 0;
 const t = (name, fn) => { try { fn(); pass++; console.log('ok   ' + name); } catch (e) { fail++; console.log('FAIL ' + name + '\n     ' + e.message); } };
 const eq = (a, b) => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`got ${JSON.stringify(a)} want ${JSON.stringify(b)}`); };
@@ -45,22 +45,6 @@ t('University Exam: when the cell count matches the headers, values map by posit
   eq(empty.sgpaPublished, false);
   eq(k.svParsePerf(tbl(PERF_H, ['6', '6', '60', '40', '6.5', '0'])).values.offered, 6); // label only in the header
   eq(k.svParsePerf(tbl(PERF_H)), null);
-});
-const COURSES = [{ gp: 8, credits: 4, grade: 'A' }, { gp: 4, credits: 2, grade: 'F' }, { gp: 10, credits: 3, grade: 'O' }];
-t('SGPA calculator is DISABLED until the rules are entered', () => {
-  for (const rules of [undefined, {}, { denominator: 'x' }, { denominator: 'earned' }, { denominator: 'earned', failGrades: [] }]) eq(k.svSgpa(COURSES, rules).enabled, false);
-});
-t('SGPA: credit points / credits offered, or / credits of courses not failed', () => {
-  near(k.svSgpa(COURSES, { denominator: 'offered' }).value, (32 + 8 + 30) / 9);
-  near(k.svSgpa(COURSES, { denominator: 'earned', failGrades: ['f'] }).value, 70 / 7);
-  eq(k.svSgpa([], { denominator: 'offered' }).value, null);
-  eq(k.svSgpa([{ gp: 8, credits: 0, grade: 'A' }], { denominator: 'offered' }).value, null);
-});
-t('CGPA calculator is DISABLED until the student confirms the formula; then credit-weighted', () => {
-  eq(k.svCgpa([{ sgpa: 8, credits: 20 }], {}).enabled, false); eq(k.svCgpa([{ sgpa: 8, credits: 20 }], { cgpaConfirmed: 'yes' }).enabled, false);
-  near(k.svCgpa([{ sgpa: 8, credits: 20 }, { sgpa: 6, credits: 20 }], { cgpaConfirmed: true }).value, 7);
-  eq(k.svCgpa([], { cgpaConfirmed: true }).value, null);
-  eq(k.svCgpa([{ sgpa: -1, credits: 5 }, { sgpa: 7, credits: 0 }], { cgpaConfirmed: true }).value, null);
 });
 t('svNum: numbers only', () => { eq([k.svNum('8'), k.svNum(' 7.5 '), k.svNum('-'), k.svNum(''), k.svNum('N/A')], [8, 7.5, null, null, null]); });
 t('scores.js has no network, eval or storage calls of its own', () => {

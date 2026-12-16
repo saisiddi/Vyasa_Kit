@@ -35,7 +35,9 @@ const SAMPLE = { subjects: [{ name: 'AA', code: 'AA', present: 5, total: 8 }], s
 t('keys: SV_DATA_KEYS covers every svyasa* storage key used by the extension code', () => {
   const used = new Set();
   for (const f of ['content.js', 'popup.js', 'background.js']) for (const m of read(f).matchAll(/['"](svyasa\w+)['"]|\b(svyasa\w+)\s*:/g)) used.add(m[1] || m[2]);
-  for (const key of used) if (!k.SV_DATA_KEYS.includes(key)) throw new Error('not cleared: ' + key);
+  // svyasaSettings is the student's preference (Auto-read calendar days), not saved student data: Clear leaves it alone on purpose
+  for (const key of used) if (key !== 'svyasaSettings' && !k.SV_DATA_KEYS.includes(key)) throw new Error('not cleared: ' + key);
+  if (k.SV_DATA_KEYS.includes('svyasaSettings')) throw new Error('the preference must survive Clear');
   if (!used.has('svyasaAttendance') || !used.has('svyasaView')) throw new Error('scan found nothing');
 });
 t('popup.js wires the button to svBindClear + svClearData', () => {

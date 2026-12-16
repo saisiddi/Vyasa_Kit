@@ -33,20 +33,34 @@ try {
   const before = JSON.stringify(st.svyasaAttendance);
   await pick('course', 'AAA111'); await b.sleep(1800); p = await panel();
   check('course + Overall: banner and filtered notice', p.includes('Viewing: SAMPLE COURSE ONE / Overall') && p.includes('Filtered view: showing your last full read'), p.slice(0, 300));
-  check('course + Overall: "Selected subject" section with exact-name match', p.includes('Selected subject') && p.includes('SAMPLE COURSE ONE'));
-  check('course + Overall: month rows in academic order (August before December)', p.indexOf('AUGUST') > -1 && p.toUpperCase().indexOf('AUGUST') < p.toUpperCase().indexOf('DECEMBER'), p.slice(300, 700));
+  check('course + Overall: headline names the subject and its verdict; reading line names the page', p.includes('SAMPLE COURSE ONE: ') && p.includes('Reading: My Attendance'), p.slice(0, 400));
+  check('course + Overall: month bars in academic order (August before December)', p.indexOf('August') > -1 && p.indexOf('August') < p.indexOf('December'), p.slice(300, 900));
   check('course + Overall: stored attendance untouched', JSON.stringify((await store()).svyasaAttendance) === before);
   await evid('2-course');
 
+  await b.eval(`window.__clicks = 0`);
   await pick('mode', 'calendar'); await b.sleep(1800); p = await panel(); st = await store();
-  check('course + Calendar: banner + "seen on portal" section', p.includes('Viewing: SAMPLE COURSE ONE / Calendar View') && p.includes('seen on portal'), p.slice(0, 300));
-  check('calendar: day counts saved from the badges (4 days, no statuses yet)', st.svyasaLedger?.days?.AAA111 && Object.keys(st.svyasaLedger.days.AAA111).length === 4 && !Object.values(st.svyasaLedger.days.AAA111).some((x) => x.s), JSON.stringify(st.svyasaLedger?.days));
-  await dayClick(9); await b.sleep(1200); st = await store();
-  check('calendar: opening a day saves its Present/Absent list', st.svyasaLedger.days.AAA111['2026-12-09']?.s === 'PP', JSON.stringify(st.svyasaLedger.days.AAA111));
-  await b.eval(`__month(2026, 11)`); await b.sleep(1200); await dayClick(4); await b.sleep(1200); st = await store();
-  check('calendar: another month saved without touching December', st.svyasaLedger.days.AAA111['2026-11-04']?.s === 'PA' && st.svyasaLedger.days.AAA111['2026-12-09']?.s === 'PP', JSON.stringify(st.svyasaLedger.days.AAA111));
-  check('calendar: attendance and snapshots untouched', JSON.stringify(st.svyasaAttendance) === before && st.svyasaLedger.snaps.length === 1);
+  check('course + Calendar: banner + calendar grid for the month', p.includes('Viewing: SAMPLE COURSE ONE / Calendar View') && p.includes('December 2026: 5 classes on 4 days.'), p.slice(0, 400));
+  check('calendar: waits for 2 s of quiet before it opens any day', (await b.eval('window.__clicks')) === 0);
+  await b.sleep(8000); st = await store(); p = await panel();
+  const dec = st.svyasaLedger?.days?.AAA111 || {};
+  check('auto-read: every day with classes saved with its Present/Absent list, no clicks by the test', Object.keys(dec).length === 4 && dec['2026-12-09']?.s === 'PP' && dec['2026-12-02']?.s === 'A' && Object.values(dec).every((x) => x.s?.length === x.n), JSON.stringify(dec));
+  check('auto-read: the extension (not the test) clicked day cells, and left none open', (await b.eval('window.__clicks')) >= 4 && (await b.eval(`document.querySelectorAll('.cal-open').length`)) === 0);
+  check('auto-read: the panel shows the grid with dots and no leftover progress line', p.includes('2 of 4') === false && !p.includes('Reading days') && p.includes('4 of 4 days read'), p.slice(0, 500));
   await evid('3-calendar');
+  // a student's click during a run stops it
+  await b.eval(`__month(2026, 11)`); await b.sleep(2900);
+  await dayClick(3); await b.sleep(2500); st = await store();
+  const nov = st.svyasaLedger.days.AAA111, novKeys = Object.keys(nov).filter((k) => k.startsWith('2026-11'));
+  check('a student click stops the run, and it does not start again by itself', !(await panel()).includes('Reading days') && (await b.eval('window.__clicks')) < 8, (await panel()).slice(0, 200));
+  await b.sleep(4000); check('...still stopped 4 s later', !(await panel()).includes('Reading days'));
+  // setting OFF: the extension clicks nothing
+  await b.eval(`document.getElementById('sv-autocal').click()`); await b.sleep(400);
+  await b.eval(`window.__clicks = 0; __month(2026, 10)`);
+  await b.sleep(7000);
+  check('Auto-read OFF: the extension clicks nothing and says why', (await b.eval('window.__clicks')) === 0 && (await panel()).includes('Auto-read is off'), (await panel()).slice(0, 300));
+  check('Auto-read OFF: the choice is saved as a setting', (await store()).svyasaSettings?.autoCalendar === false);
+  await b.eval(`document.getElementById('sv-autocal').click()`); await b.sleep(400);
 
   await pick('course', 'BBB222'); setTimeoutNoop(); await pick('course', 'all'); await b.sleep(2200); p = await panel();
   check('rapid changes: the last one wins (All subjects / Overall)', p.includes('Viewing: All subjects / Overall') && !p.includes('Reading selected view'), p.slice(0, 300));
@@ -70,20 +84,23 @@ try {
   await b.eval(`document.getElementById('sv-newrec').click()`); await b.sleep(2500); st = await store(); p = await panel();
   check('"Start a new record": old data dropped, new guard, one fresh snapshot', st.svyasaLedger?.snaps.length === 1 && st.svyasaGuard?.hash && !p.includes('Different student detected'), JSON.stringify(Object.keys(st)));
 
-  // dashboard with synthetic scores
-  await b.eval(`localStorage.setItem('stub:svyasaScores', JSON.stringify({cia:{semester:'Semester 1',at:Date.now(),rows:[{name:'Sample Theory',att:80,ia1:24,ia2:18,ia20:14,cia:null,total:null},{name:'Sample Lab',att:null,ia1:30,ia2:null,ia20:null,cia:null,total:null}]},uni:{year:'2025-26',semester:'Semester 1',session:'JUN_JULY_2026',at:Date.now(),courses:[{code:'AAA111',title:'Sample Course One',gp:8,grade:'A',credits:4,cp:32},{code:'BBB222',title:'Sample Course Two',gp:4,grade:'F',credits:2,cp:8}],current:{complete:false,values:{},cells:5,heads:7},progressive:null,sgpaPublished:false,cgpaPublished:false}}))`);
-  await b.viewport(1280, 900); await b.goto(`${B}/dashboard.html`); await b.sleep(1200);
-  const dash = await b.eval(`document.body.innerText.replace(/\\n+/g,' | ')`);
-  for (const x of ['Attendance health', 'Recent changes', 'Calendar record', 'Internal marks', 'Results', 'IA total /20 (computed)', 'SGPA not published', 'SGPA calculator is off', 'CGPA calculator is off']) check('dashboard shows: ' + x, dash.includes(x), dash.slice(0, 200));
-  await b.eval(`document.querySelector('input[name=den][value=offered]').click()`); await b.sleep(400);
-  const out = await b.eval(`document.getElementById('sgpa-out').innerText`);
-  check('dashboard: SGPA appears only after the rule is chosen, labelled not official', /SGPA by your rule: 6\.67/.test(out) && out.includes('not official'), out);
-  check('dashboard: rule saved to storage', (await store()).svyasaRules?.denominator === 'offered');
-  await evid('6-dashboard');
-  await b.viewport(390, 800); await b.sleep(300);
-  const overflow = await b.eval(`document.documentElement.scrollWidth > document.documentElement.clientWidth`);
-  check('dashboard at 390px: no horizontal page scroll', overflow === false);
-  await evid('7-dashboard-390');
+  // CIA page: the panel changes mode, reads the page, and follows the semester dropdown
+  await b.eval(`localStorage.setItem('stub:svyasaSettings', JSON.stringify({ autoCalendar: true }))`);
+  await b.eval(`location.hash = '#/assessment-angular/assessment/student/scores/overall'`); await b.sleep(2500); p = await panel();
+  check('CIA page: header names the page and semester', p.includes('Reading: CIA Overall · Semester 1'), p.slice(0, 300));
+  check('CIA page: headline, IA bars out of 30, not published for "-"', p.includes('IA marks are published for 1 of 2 subjects.') && p.includes('24 of 30') && p.includes('not published'), p.slice(0, 600));
+  check('CIA page: no attendance verdict shown here', !p.includes('Do not skip') && !p.includes('Recent changes'), p.slice(0, 300));
+  await evid('4-cia');
+  await b.eval(`const s=document.getElementById('sem'); s.value='Semester 2'; s.dispatchEvent(new Event('change',{bubbles:true}))`); await b.sleep(2500); p = await panel();
+  check('CIA semester change: the panel follows', p.includes('Reading: CIA Overall · Semester 2') && p.includes('28 of 30'), p.slice(0, 300));
+  // another page: slim tab
+  await b.eval(`location.hash = '#/somewhere-else'`); await b.sleep(2500);
+  const slim = await b.eval(`({ hidden: document.getElementById('sv-panel').classList.contains('sv-panel-hidden'), slim: document.getElementById('sv-toggle').classList.contains('sv-slim'), text: document.getElementById('sv-toggle').textContent })`);
+  check('other page: panel collapses to a slim tab with the last verdict', slim.hidden && slim.slim && /needs|skip|at 75/.test(slim.text), JSON.stringify(slim));
+  await evid('5-slim');
+  await b.eval(`location.hash = '#/attendance-angular/attendance/student/subjectwise'`); await b.sleep(2500); p = await panel();
+  const back = await b.eval(`!document.getElementById('sv-panel').classList.contains('sv-panel-hidden')`);
+  check('back on My Attendance: the panel comes back with the attendance view', back && p.includes('Reading: My Attendance'), p.slice(0, 200));
 } finally { await b.close(); srv.close(); }
 function setTimeoutNoop() {}
 check('zero console errors / exceptions through the whole run', errors.length === 0, errors.slice(0, 5).join(' || '));

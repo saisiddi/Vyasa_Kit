@@ -16,7 +16,7 @@ const chromeStub = { runtime: {}, storage: { local: {
 } } };
 const navigatorStub = { locks: { request: (_n, fn) => { const p = chain.then(fn); chain = p.catch(() => {}); return p; } } };
 const k = vm.runInNewContext(read('shared.js') + '\n' + read('detect-view.js') + '\n' + read('ledger.js') +
-  '\n({ svMakeSnap, svSnapSame, svClassify, svDiff, svWhy, svRecentChanges, svRecordSnapshot, svWorkingDays, svBanner, svMergeDays, svThin, svLedgerSane, svLedgerEmpty, svLedgerUpdate, svHashName, svGuardCheck, svReadDisplayName, SV_STALE_MS, svChangesHTML, svCalendarHTML })',
+  '\n({ svMakeSnap, svSnapSame, svClassify, svDiff, svWhy, svRecentChanges, svRecordSnapshot, svWorkingDays, svBanner, svMergeDays, svThin, svLedgerSane, svLedgerEmpty, svLedgerUpdate, svHashName, svGuardCheck, svReadDisplayName, SV_STALE_MS, svChangesHTML })',
   { chrome: chromeStub, navigator: navigatorStub, crypto: nodeCrypto.webcrypto, TextEncoder, Date });
 
 let pass = 0, fail = 0;
@@ -126,16 +126,14 @@ t('no USN, Marks Card or network anywhere in ledger.js', () => {
   const src = read('ledger.js');
   for (const bad of ['usn', 'marks card', 'fetch(', 'XMLHttpRequest', 'localStorage', 'document.cookie']) if (src.toLowerCase().replace(/the usn is never read/g, '').includes(bad.toLowerCase())) throw new Error('found ' + bad);
 });
-t('panel markup: recent changes and the calendar record are labelled, escaped, and use real data only', () => {
+t('panel markup: recent changes are labelled, escaped, and use real data only', () => {
   const L = k.svLedgerEmpty();
   k.svRecordSnapshot(L, snap(Date.now() - 5000, [['<b>X', 4, 3]])); k.svRecordSnapshot(L, snap(Date.now(), [['<b>X', 6, 4]]));
   const h = k.svChangesHTML(L);
   if (!h.includes('inferred from your visits') || !h.includes('2 new classes held, 1 attended.') || h.includes('<b>X')) throw new Error(h);
   eq(k.svChangesHTML(k.svLedgerEmpty()), '');
   k.svMergeDays(L, 'AAA111', { year: 2026, month: 12, days: [{ d: 2, n: 2, s: 'PA' }, { d: 9, n: 1, s: null }] });
-  const c = k.svCalendarHTML(L, 'AAA111', { year: 2026, month: 12, days: [] });
-  for (const x of ['seen on portal', 'Dec 2', 'Present, Absent', 'not read yet', 'Saved on this device only']) if (!c.includes(x)) throw new Error('missing ' + x);
-  eq(k.svCalendarHTML(L, 'AAA111', null), '');
+  eq(L.days.AAA111, { '2026-12-02': { n: 2, s: 'PA' }, '2026-12-09': { n: 1 } });
 });
 t('extension code on the portal: only calendar day cells are ever clicked; no synthetic events, submits or network', () => {
   for (const f of ['content.js', 'detect-view.js', 'ledger.js', 'scores.js', 'shared.js']) {
@@ -152,8 +150,11 @@ t('extension code on the portal: only calendar day cells are ever clicked; no sy
 t('content.js: every storage write sits behind the guard (writesAllowed) and the USN / Marks Card are never touched', () => {
   const c = read('content.js');
   for (const fn of ['function recordFull', 'function recordCalendar', 'function scanScores']) {
-    const body = c.slice(c.indexOf(fn), c.indexOf(fn) + 400);
+    const at = c.indexOf(fn), end = c.indexOf('\nfunction ', at + 10);
+    const body = c.slice(at, end < 0 ? at + 1500 : end);
     if (!body.includes('writesAllowed()')) throw new Error(fn + ' does not check the guard');
+    const w = body.search(/safeStorageSet|svLedgerUpdate/);
+    if (w >= 0 && body.indexOf('writesAllowed()') > w) throw new Error(fn + ' writes before it checks the guard');
   }
   if (!c.includes('if (writesAllowed()) { safeStorageSet({ svyasaAttendance')) throw new Error('commit not guarded');
   for (const f of ['content.js', 'ledger.js', 'scores.js']) if (/marks\s*card|\busn\b/i.test(read(f).replace(/the USN is never read/gi, '').replace(/The USN is never read\./g, ''))) throw new Error(f + ' mentions USN or Marks Card');

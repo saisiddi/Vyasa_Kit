@@ -11,6 +11,8 @@
   <div id="calwrap"></div>
   <div aria-label="A tabular representation of the data in the chart." class="vh"><table><thead><tr><th>Months</th><th># of Classes Taken</th><th># of Classes Present</th></tr></thead><tbody id="tb"></tbody></table></div>
 </app-subject-wise-attendance>
+<section id="ciapage" style="display:none"><select id="sem"><option>Semester 1</option><option>Semester 2</option></select>
+  <table class="table-striped"><thead><tr><th>Sl #</th><th>Subjects</th><th>Attendance %</th><th>IA-1</th><th>IA-2</th><th>Internal Assessment (out of 20)</th><th>CIA (out of 30)</th><th>Total (out of 50)</th></tr></thead><tbody id="ciab"></tbody></table></section>
 <script src="/__stub.js"></script>
 <script>
 const $ = (id) => document.getElementById(id);
@@ -18,7 +20,7 @@ const COURSES = [['AAA111', 'SAMPLE COURSE ONE', 'SCO'], ['BBB222', 'SAMPLE COUR
 const TOTALS = { SCO: [30, 21], SCT: [28, 22], DL: [20, 18] };
 const MONTHS = ['december', 'november', 'october', 'september', 'august'];
 const MONTH_ROWS = ['NOVEMBER', 'SEPTEMBER', 'AUGUST', 'DECEMBER', 'OCTOBER']; // the real page is not chronological
-const DAYS = { 12: [[2, 'A'], [8, 'P'], [9, 'PP'], [14, 'P']], 11: [[3, 'P'], [4, 'PA']] };
+const DAYS = { 10: [[5, 'P'], [6, 'A']], 12: [[2, 'A'], [8, 'P'], [9, 'PP'], [14, 'P']], 11: [[3, 'P'], [4, 'PA']] };
 const Q = new URLSearchParams(location.search);
 window.__delay = +Q.get('delay') || 100; window.__shift = +Q.get('shift') || 0; window.__na = +Q.get('na') || 0; // shift adds classes to every course (a "new visit")
 if (Q.get('who')) $('who').textContent = Q.get('who') + ' [ STUDENT ]';
@@ -57,6 +59,22 @@ $('mode').addEventListener('change', later);
 window.__who = (n) => { $('who').textContent = n + ' [ STUDENT ]'; };
 window.__month = (y, m) => { state.cy = y; state.cm = m; state.open = null; drawCal(); };
 setModes(); render();
+// route: the attendance app, the CIA page, or "another page" (nothing but a message)
+const ROUTE_ATT = '#/attendance-angular/attendance/student/subjectwise';
+if (!location.hash) location.hash = ROUTE_ATT;
+function drawCia() {
+  const s2 = $('sem').value === 'Semester 2';
+  $('ciab').innerHTML = [['1', 'Sample Theory', '80', s2 ? '28' : '24', '18', '-', '-', '-'], ['2', 'Sample Lab', '75', '-', '-', '-', '-', '-']].map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join('')}</tr>`).join('');
+}
+function route() {
+  const h = location.hash, cia = /scores\/overall/.test(h), att = /subjectwise/.test(h);
+  document.querySelector('app-subject-wise-attendance').style.display = att ? '' : 'none';
+  $('ciapage').style.display = cia ? '' : 'none';
+  if (cia) drawCia();
+}
+$('sem').addEventListener('change', () => setTimeout(drawCia, 150));
+window.addEventListener('hashchange', route); route();
+window.__clicks = 0; document.addEventListener('click', (e) => { if (!e.isTrusted) window.__clicks++; }, true); // script-made clicks
 </script>
-<script src="/shared.js"></script><script src="/detect-view.js"></script><script src="/ledger.js"></script><script src="/scores.js"></script><script src="/content.js"></script>
+<script src="/shared.js"></script><script src="/detect-view.js"></script><script src="/ledger.js"></script><script src="/scores.js"></script><script src="/modes.js"></script><script src="/content.js"></script>
 </body></html>

@@ -8,8 +8,8 @@ let storageCalls = 0;
 const trap = () => { storageCalls++; };
 const chromeStub = { storage: { local: { set: trap, get: trap, remove: trap }, onChanged: { addListener: trap } } };
 const k = vm.runInNewContext(
-  read('shared.js') + '\n' + read('detect-view.js') +
-  '\n({ svReadViewState, svDetectView, svViewKey, svReadViewData, svMatchSubject, svPctDown, svParseCards, svViewSectionHTML, svSubjectLine, svSanitize })',
+  read('shared.js') + '\n' + read('detect-view.js') + '\n' + read('ledger.js') + '\n' + read('modes.js') +
+  '\n({ svReadViewState, svDetectView, svViewKey, svReadViewData, svMatchSubject, svPctDown, svParseCards, svCourseMode, svMonthMode, svSubjectLine, svSanitize })',
   { chrome: chromeStub });
 
 let pass = 0, fail = 0;
@@ -39,19 +39,19 @@ t('course view with ONE match: verdict from the last full data, labelled, plus t
   const vd = k.svReadViewData(courseView(1, MROWS));
   const m = k.svMatchSubject(vd.courseName, SUBS);
   eq(m.kind, 'unique'); eq(m.sub.code, 'CA');
-  const h = k.svViewSectionHTML(vd, m, T0);
-  has(h, 'Selected subject'); has(h, 'Course Alpha');
-  has(h, 'Attend 4 more classes to reach 75%'); has(h, '5 of 8 attended');
-  has(h, 'from your last full read at'); has(h, 'As shown on the page now. Not saved.');
-  has(h, '<th scope="row">December</th><td>10</td><td>8</td><td>80.0%</td>');
-  has(h, '<th scope="row">November</th><td>12</td><td>9</td><td>75.0%</td>');
+  const h = k.svCourseMode(vd, m, T0);
+  has(h, 'Course Alpha'); has(h, 'Attend 4 more classes to reach 75%'); has(h, '5 of 8 attended');
+  has(h, 'from your last full read at');
+  has(h, '8 of 10 attended · 80.0%'); has(h, 'sv-tone-ok');       // December: above 75
+  has(h, '9 of 12 attended · 75.0%'); has(h, 'sv-tone-edge');     // November: exactly 75
+  if (h.indexOf('October') > h.indexOf('November') || h.indexOf('November') > h.indexOf('December')) throw new Error('months not in academic order');
 });
 t('course view with NO match: name and table, no verdict', () => {
   const vd = k.svReadViewData(courseView(1, MROWS));
   const m = k.svMatchSubject(vd.courseName, k.svSanitize([stored('Delta', 'DE', 1, 2)]));
   eq(m.kind, 'none');
-  const h = k.svViewSectionHTML(vd, m, T0);
-  has(h, 'Course Alpha'); has(h, 'No single subject matches'); has(h, '<td>10</td>');
+  const h = k.svCourseMode(vd, m, T0);
+  has(h, 'Course Alpha'); has(h, 'no verdict yet'); has(h, '8 of 10 attended');
   if (/must attend|Can skip|Attend \d+ more|from your last full read/.test(h)) throw new Error('verdict shown without a match');
 });
 t('course view with TWO possible matches: no verdict', () => {
@@ -59,8 +59,8 @@ t('course view with TWO possible matches: no verdict', () => {
   const vd = k.svReadViewData(courseView(1, MROWS));
   const m = k.svMatchSubject(vd.courseName, two);
   eq(m.kind, 'ambiguous');
-  const h = k.svViewSectionHTML(vd, m, T0);
-  has(h, 'No single subject matches');
+  const h = k.svCourseMode(vd, m, T0);
+  has(h, 'no verdict yet');
   if (/Can skip|Attend \d+ more|from your last full read/.test(h)) throw new Error('verdict shown for an ambiguous match');
 });
 t('a single subject matches by exact name too, and only once', () => {
@@ -71,20 +71,20 @@ t('month view: subject rows, month card totals, and the not-saved label', () => 
   const vd = k.svReadViewData(monthView([['AA', 4, 3], ['BB', 5, 5]], ['12 Taken', 'Present 9', '1 Absent', 'Not Applicable 2', '90 %']));
   eq(vd.view, 'month'); eq(vd.monthName, 'December');
   eq(vd.cards, { taken: 12, present: 9, absent: 1, notApplicable: 2 });
-  const h = k.svViewSectionHTML(vd, null, T0);
-  has(h, '>December<'); has(h, 'Month totals: taken 12, present 9, absent 1, not applicable 2');
-  has(h, '<th scope="row">AA</th><td>4</td><td>3</td><td>75.0%</td>');
-  has(h, 'December only. Not saved. Does not change your verdict.');
+  const h = k.svMonthMode(vd);
+  has(h, 'December: you attended 8 of 9 classes (88.8%).');
+  has(h, '3 of 4 attended · 75.0%'); has(h, 'exactly 75%'); has(h, '5 of 5 attended · 100.0%'); has(h, 'above 75%');
+  has(h, 'does not change your overall verdict');
 });
 t('month view: unparseable cards are simply left out', () => {
   const vd = k.svReadViewData(monthView([['AA', 4, 3]], ['n/a', 'unknown']));
   eq(vd.cards, null);
-  if (k.svViewSectionHTML(vd, null, T0).includes('Month totals')) throw new Error('totals shown without cards');
+  has(k.svMonthMode(vd), '3 of 4 attended'); // the headline comes from the subject rows, so a missing card changes nothing
 });
 t('all view and unsupported views have no section', () => {
   eq(k.svReadViewData(makeDoc({ course: 0, mode: 0, rows: [['AA', 4, 3]] })), null);
   eq(k.svReadViewData(makeDoc({ course: 1, mode: 1, rows: [['AA', 4, 3]] })), null); // calendar view: no table section
-  eq(k.svViewSectionHTML(null, null, T0), '');
+  has(k.svMonthMode(null), 'no classes marked yet');
 });
 t('switching views: the data follows the dropdown, and the view key changes (re-render + mid-parse check)', () => {
   const a = courseView(1, MROWS), b = courseView(2, [['December', 3, 3]]), c = monthView([['AA', 4, 3]]);
@@ -105,7 +105,7 @@ t('percentage arithmetic: integer-safe, truncated, never rounded up', () => {
 });
 t('page text is escaped in the sections', () => {
   const vd = { view: 'course-by-month', courseName: '<img src=x onerror=1>', monthName: '', rows: [{ label: '<b>', taken: 2, present: 1 }], cards: null };
-  const h = k.svViewSectionHTML(vd, { kind: 'none' }, T0);
+  const h = k.svCourseMode(vd, { kind: 'none' }, T0);
   if (h.includes('<img') || h.includes('<b>')) throw new Error('unescaped');
 });
 t('nothing is written to or read from storage by any of this', () => {
@@ -113,8 +113,8 @@ t('nothing is written to or read from storage by any of this', () => {
 });
 t('content.js: view data is never passed to storage, popup/badge do not see it', () => {
   const c = read('content.js');
-  for (const line of c.split('\n')) if (/safeStorageSet|storage\.local/.test(line) && /viewData|svReadViewData|svViewSectionHTML/.test(line)) throw new Error('view data near a storage call: ' + line.trim());
-  for (const f of ['popup.js', 'background.js']) if (/viewData|svReadViewData|svViewSectionHTML/.test(read(f))) throw new Error(f + ' uses view data');
+  for (const line of c.split('\n')) if (/safeStorageSet|storage\.local/.test(line) && /viewData|svReadViewData|svCourseMode/.test(line)) throw new Error('view data near a storage call: ' + line.trim());
+  for (const f of ['popup.js', 'background.js']) if (/viewData|svReadViewData|svCourseMode/.test(read(f))) throw new Error(f + ' uses view data');
   for (const s of ['highlightSelected', "m.kind !== 'unique'", "addEventListener('change'", 'svViewKey(svReadViewState(document)) !== svViewKey(before)']) if (!c.includes(s)) throw new Error('missing: ' + s);
 });
 

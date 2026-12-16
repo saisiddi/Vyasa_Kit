@@ -5,7 +5,6 @@
 // stay disabled until the student enters them.
 
 const SV_SCORES_KEY = 'svyasaScores';
-const SV_RULES_KEY = 'svyasaRules';
 const SV_SCORE_ROUTES = { cia: /scores\/overall/i, uni: /scores\/universityexam/i };
 
 function svReadTables(doc) {
@@ -71,33 +70,4 @@ function svParseUniExam(tables) {
   }
   const published = (p, key) => !!(p && p.complete && Number.isFinite(p.values[key]));
   return { courses, current, progressive, sgpaPublished: published(current, 'sgpa'), cgpaPublished: published(progressive, 'cgpa') };
-}
-
-// ── Rule-driven calculators ────────────────────────────────────────
-/** rules: {denominator: 'offered'|'earned', failGrades: ['F', ...]}. Disabled until the student has entered what the portal does not say. */
-function svRulesReady(rules) {
-  if (!rules || !['offered', 'earned'].includes(rules.denominator)) return { ok: false, why: 'Choose what your college divides the credit points by.' };
-  if (rules.denominator === 'earned' && !(Array.isArray(rules.failGrades) && rules.failGrades.length)) return { ok: false, why: 'Enter which result grades count as failed.' };
-  return { ok: true };
-}
-
-/** SGPA = sum of credit points / denominator. Credit points = grade point x credits, computed here, not read. */
-function svSgpa(courses, rules) {
-  const r = svRulesReady(rules);
-  if (!r.ok) return { enabled: false, why: r.why };
-  const rows = courses.filter((c) => Number.isFinite(c.gp) && Number.isFinite(c.credits) && c.credits > 0);
-  if (!rows.length) return { enabled: true, value: null, why: 'No courses with grade points and credits.' };
-  const fail = new Set((rules.failGrades || []).map((g) => String(g).trim().toUpperCase()));
-  const counted = rules.denominator === 'earned' ? rows.filter((c) => !fail.has(String(c.grade).trim().toUpperCase())) : rows;
-  const cp = rows.reduce((a, c) => a + c.gp * c.credits, 0);
-  const den = counted.reduce((a, c) => a + c.credits, 0);
-  return den > 0 ? { enabled: true, value: cp / den, creditPoints: cp, denominator: den } : { enabled: true, value: null, why: 'The denominator is 0 credits.' };
-}
-
-/** CGPA from semesters the student enters: sum(SGPA x credits) / sum(credits). Needs the student to confirm the formula. */
-function svCgpa(semesters, rules) {
-  if (!rules || rules.cgpaConfirmed !== true) return { enabled: false, why: 'Confirm that your college computes CGPA as credit-weighted SGPA.' };
-  const rows = (semesters || []).filter((s) => Number.isFinite(s.sgpa) && s.sgpa >= 0 && Number.isFinite(s.credits) && s.credits > 0);
-  const cr = rows.reduce((a, s) => a + s.credits, 0);
-  return cr > 0 ? { enabled: true, value: rows.reduce((a, s) => a + s.sgpa * s.credits, 0) / cr } : { enabled: true, value: null, why: 'Add at least one semester.' };
 }

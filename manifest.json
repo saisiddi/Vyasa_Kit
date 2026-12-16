@@ -17,6 +17,7 @@
         "detect-view.js",
         "ledger.js",
         "scores.js",
+        "modes.js",
         "content.js"
       ],
       "css": [

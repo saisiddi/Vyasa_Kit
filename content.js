@@ -29,7 +29,16 @@ let lastRecordedKey = '';
 let lastCalKey = '';
 let lastScoresKey = '';
 let calSeen = null; // {course, cal}: the Calendar View on screen right now
+let scoreView = null; // {which, entry}: what the score page on screen shows right now (display only; storage is separate)
+let lastScoreShown = '';
+let lastRoute = '';
+let openBeforeSlim = null; // panel open/closed state to come back to after a page the panel does not read
+let autoCalendar = true; // setting "Auto-read calendar days" (stored as svyasaSettings.autoCalendar)
+const calUI = { running: false, done: 0, total: 0, note: '' };
+let lastInput = 0; // last click, key press or dropdown change by the student
 const loadedAt = Date.now();
+/** Which kind of page the panel is following: My Attendance, a score page it reads, or anything else (slim tab). */
+const routeKind = () => { const h = location.hash; return SV_SCORE_ROUTES.cia.test(h) ? 'cia' : SV_SCORE_ROUTES.uni.test(h) ? 'uni' : /attendance\/student\/subjectwise/i.test(h) ? 'attendance' : 'other'; };
 const writesAllowed = () => !clearGate.isBlocked() && (guard === 'ok' || guard === 'noname');
 
 function teardownOnInvalidContext() {
@@ -231,15 +240,19 @@ function recordFull(data) {
 }
 
 // ── Calendar auto-read ─────────────────────────────────────────────
-// Calendar View only shows how many classes a day had; Present/Absent appears when a day is opened. So the extension opens each day that
-// has classes itself (a toggle of the calendar's own day cell, nothing else on the page), reads the list, closes it, and restores what the
-// student had open. It stops at once if the student clicks or types, or changes the course/month. Once per course+month per page load.
-let calSyncing = false, calAbort = false, calSyncNote = '';
+// Calendar View only shows how many classes a day had; Present/Absent appears when a day is opened. So, when the setting is on, the
+// extension opens each day that has classes itself (a toggle of the calendar's own day cell, nothing else on the page), reads the list,
+// closes it, and restores what the student had open. Safeguards: once per course and month per page load; only after the calendar has been
+// open and untouched for 2 s; 450 ms between days; at most 31 days; stops at once on any click, key press, dropdown or page change.
+let calSyncing = false, calAbort = false;
 const calTried = new Set();
-// a script-made click raises no pointerdown, so only the student's own input lands in calStop
-const calStop = () => { if (calSyncing) calAbort = true; };
-document.addEventListener('pointerdown', calStop, true);
-document.addEventListener('keydown', calStop, true);
+const CAL_IDLE_MS = 2000, CAL_PAUSE_MS = 450, CAL_MAX_DAYS = 31;
+// a script-made click raises no pointerdown, so only the student's own input lands here
+const calInput = () => { lastInput = Date.now(); if (calUI.running) calAbort = true; };
+document.addEventListener('pointerdown', calInput, true);
+document.addEventListener('keydown', calInput, true);
+document.addEventListener('change', calInput, true);
+window.addEventListener('hashchange', calInput);
 const calSleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const dayCells = () => Array.from(document.querySelectorAll('mwl-calendar-month-cell.cal-in-month.cal-has-events'));
 const dayNum = (c) => parseInt(c.querySelector('.cal-day-number')?.textContent, 10);
@@ -251,36 +264,51 @@ async function syncCalendarDays(course, cal) {
   if (calTried.has(tag)) return;
   const held = (ledgerData && ledgerData.days[course]) || {};
   const prefix = `${cal.year}-${svPad(cal.month)}-`;
-  const todo = cal.days.filter((d) => !d.s && !(held[prefix + svPad(d.d)] && held[prefix + svPad(d.d)].s && held[prefix + svPad(d.d)].n === d.n)).map((d) => d.d);
-  calTried.add(tag);
-  if (!todo.length) return;
-  calSyncing = true; calAbort = false; calSyncNote = 'Reading each day on the calendar. Click anywhere to stop.';
-  renderPanel();
+  const saved = (d) => { const h = held[prefix + svPad(d.d)]; return !!(h && h.s && h.n === d.n); };
+  const todo = cal.days.filter((d) => !d.s && !saved(d)).map((d) => d.d).slice(0, CAL_MAX_DAYS);
+  if (!todo.length) { calTried.add(tag); return; }
+  if (!autoCalendar) {
+    if (!calUI.note) { calUI.note = 'Auto-read is off, so days are not opened for you. Turn on "Auto-read calendar days" at the bottom to fill them in.'; renderPanel(); }
+    return;
+  }
+  calSyncing = true; calAbort = false;
+  const since = Date.now();
   const viewAtStart = svViewKey(svReadViewState(document));
-  const sameScreen = () => { const now = svReadCalendar(document); return now && now.year === cal.year && now.month === cal.month && svViewKey(svReadViewState(document)) === viewAtStart; };
+  const sameScreen = () => { const now = svReadCalendar(document); return !!now && now.year === cal.year && now.month === cal.month && svViewKey(svReadViewState(document)) === viewAtStart && routeKind() === 'attendance'; };
   const originallyOpen = openDay();
-  let finished = true;
+  let clicked = false;
   try {
+    // wait until the calendar has been open and untouched for 2 s
+    while (Date.now() - Math.max(lastInput, since) < CAL_IDLE_MS) {
+      await calSleep(200);
+      if (!sameScreen() || !autoCalendar) return;
+    }
+    calTried.add(tag);
+    Object.assign(calUI, { running: true, done: 0, total: todo.length, note: '' });
+    calAbort = false;
+    renderPanel();
     for (const d of todo) {
-      if (calAbort || !sameScreen()) { finished = false; break; }
+      if (calAbort || !autoCalendar || !sameScreen()) break;
+      calUI.done += 1; renderPanel();
       const c = dayCells().find((x) => dayNum(x) === d);
       if (!c) continue;
-      if (!c.classList.contains('cal-open')) c.click();
+      if (!c.classList.contains('cal-open')) { c.click(); clicked = true; }
       for (let i = 0; i < 14 && !calAbort; i++) {
         await calSleep(150);
         const now = svReadCalendar(document);
         if (now && now.days.some((x) => x.d === d && x.s)) { recordCalendar(course, now); break; }
       }
+      await calSleep(CAL_PAUSE_MS);
     }
   } finally {
-    // leave the calendar as the student had it
-    if (openDay() !== originallyOpen) {
+    // never leave a day open that the student did not have open
+    if (clicked && openDay() !== originallyOpen) {
       const o = document.querySelector('mwl-calendar-month-cell.cal-open');
       if (o) o.click();
       if (originallyOpen !== null) { await calSleep(250); dayCells().find((x) => dayNum(x) === originallyOpen)?.click(); }
     }
-    if (!finished) calTried.delete(tag); // try again on a later read
-    calSyncing = false; calSyncNote = '';
+    // not retried after a stop: a student who stopped it (or changed the page) must not see it start again; turning the setting on again clears this
+    calSyncing = false; calUI.running = false;
     renderPanel();
   }
 }
@@ -295,16 +323,19 @@ function recordCalendar(course, cal) {
 }
 
 const selectedText = (sel) => String(sel.options[sel.selectedIndex]?.textContent || '').trim();
-/** Score pages: parse the tables on screen (header-name based) and keep them for the dashboard. Read-only. */
+/** Score pages: parse the tables on screen (header-name based), show them in the panel, and keep a copy. Read-only. */
 function scanScores() {
   const h = location.hash;
   const which = SV_SCORE_ROUTES.cia.test(h) ? 'cia' : SV_SCORE_ROUTES.uni.test(h) ? 'uni' : null;
-  if (!which || !writesAllowed()) return;
+  if (!which) { scoreView = null; return; }
   const tables = svReadTables(document);
-  const selects = Array.from(document.querySelectorAll('select')).map(selectedText);
+  const selects = Array.from(document.querySelectorAll('select')).filter((x) => !x.closest('app-subject-wise-attendance')).map(selectedText);
   const entry = which === 'cia'
     ? { semester: selects[0] || '', rows: svParseCia(tables) }
     : { year: selects[0] || '', semester: selects[1] || '', session: selects[2] || '', ...svParseUniExam(tables) };
+  const shown = which + JSON.stringify(entry);
+  if (shown !== lastScoreShown) { lastScoreShown = shown; scoreView = { which, entry }; renderPanel(); }
+  if (!writesAllowed()) return;
   if (!(which === 'cia' ? entry.rows.length : entry.courses.length)) return;
   const key = which + JSON.stringify(entry);
   if (key === lastScoresKey) return;
@@ -316,6 +347,14 @@ function scanNow(explicit = false) {
   if (explicit) clearGate.release();
   // After "Clear saved data" the page must not read itself back in until a reload or an explicit Refresh.
   if (clearGate.isBlocked()) return { found: false, changed: false, view: currentView, blocked: true };
+  if (routeKind() !== lastRoute) renderPanel(); // a new kind of page: the panel changes mode
+  if (routeKind() !== 'attendance') {
+    if (guard === 'pending') resolveGuard();
+    calSeen = null; viewData = null;
+    if (currentView !== 'all') { currentView = 'all'; reportView(); }
+    scanScores();
+    return { found: false, changed: false, view: 'other', chart: false };
+  }
   const before = svReadViewState(document);
   lastRows = before.labels.length;
   const view = svDetectView(before);
@@ -367,6 +406,12 @@ function startDOMWatcher() {
 }
 
 // ── Panel markup ───────────────────────────────────────────────────
+function readingLine() {
+  const rk = routeKind();
+  const e = scoreView && scoreView.which === rk ? scoreView.entry : {};
+  return svReadingLine(rk, { semester: e.semester, year: e.year, session: e.session, page: 'nothing on this page' });
+}
+
 function headerHTML(withActions) {
   const sourceChip = isLive
     ? `<span class="sv-source sv-source-live">Live</span>`
@@ -384,12 +429,19 @@ function headerHTML(withActions) {
              </div>`
           : ''}
       </div>
+      <div class="sv-header-meta sv-reading" id="sv-reading" role="status">${svEsc(readingLine())}</div>
       ${withActions ? `<div class="sv-header-meta" id="sv-fresh">${svEsc(svFreshness(attendanceData?.scrapedAt).label)}</div>
       <div class="sv-header-meta" id="sv-note" role="status" aria-live="polite">${svEsc(scanNote)}</div>` : ''}
     </header>`;
 }
 
-/** Filtered-view and "numbers look different" notices; both mute the verdict (see renderPanel). */
+function guardNoticeHTML() {
+  return guard !== 'different' ? '' : `<div class="sv-notice sv-notice-ask" role="alert">
+      <p>Different student detected. Start a new record? The saved record stays untouched and nothing new is saved until you decide.</p>
+      <button class="sv-btn" id="sv-newrec" type="button">Start a new record</button></div>`;
+}
+
+/** Notices above the page's mode: what is on screen, loading/failed, a different student, a changed total. */
 function noticeHTML() {
   const parts = [];
   const state = svReadViewState(document);
@@ -399,25 +451,17 @@ function noticeHTML() {
   else if (/attendance/i.test(location.hash)) parts.push('<div class="sv-viewing" role="status">Viewing: unsupported view (dropdowns not found)</div>');
   if (reading === 'reading') parts.push('<div class="sv-notice" role="status">Reading selected view…</div>');
   if (reading === 'failed') parts.push('<div class="sv-notice" role="alert">Could not read this view. Press F5 and try again.</div>');
-  if (guard === 'different') {
-    parts.push(`<div class="sv-notice sv-notice-ask" role="alert">
-      <p>Different student detected. Start a new record? The saved record stays untouched and nothing new is saved until you decide.</p>
-      <button class="sv-btn" id="sv-newrec" type="button">Start a new record</button></div>`);
-  }
+  parts.push(guardNoticeHTML());
   if (currentView === 'all') {
     const b = svBanner({ scrapedAt: attendanceData?.scrapedAt, ledger: ledgerData, visit });
     if (b && b.kind !== 'stale') parts.push(`<div class="sv-notice sv-banner-${b.kind}" role="status">${svEsc(b.text)}</div>`); // stale is already shown in the header
   }
-  if (isFilteredView(currentView)) {
+  if (currentView === 'course-by-month') {
     parts.push(`<div class="sv-notice" role="status">${attendanceData
       ? `Filtered view: showing your last full read from ${svEsc(svWhen(attendanceData.scrapedAt))}.`
       : 'Filtered view: set the dropdowns to All Courses / ALL to read your attendance.'}</div>`);
   }
-  if (isFilteredView(currentView) && viewData) {
-    parts.push(svViewSectionHTML(viewData, svMatchSubject(viewData.courseName, svSanitize(attendanceData?.subjects)), attendanceData?.scrapedAt));
-  }
-  if (currentView === 'calendar' && calSeen) parts.push(svCalendarHTML(ledgerData, calSeen.course, calSeen.cal, calSyncNote));
-  parts.push(svChangesHTML(ledgerData));
+  if (currentView === 'all') parts.push(svChangesHTML(ledgerData));
   if (pendingData) {
     parts.push(`<div class="sv-notice sv-notice-ask" role="alert">
       <p>These numbers look different from your last read (a correction, or a different student). Use the new numbers?</p>
@@ -435,6 +479,10 @@ function detailsHTML() {
 
 function buildPanelHTML() {
   const subs = svSanitize(attendanceData?.subjects);
+  const rk = routeKind();
+  if (rk === 'other') return slimPanelHTML(subs);
+  if (rk === 'cia' || rk === 'uni') return scorePanelHTML(rk);
+  if (isFilteredView(currentView)) return filteredPanelHTML();
   if (subs.length === 0) {
     return `
       ${headerHTML(false)}
@@ -455,15 +503,42 @@ function buildPanelHTML() {
     ${headerHTML(true)}
     ${noticeHTML()}
     ${svReportHTML(subs, { animate: !hasAnimated })}
-    <footer class="sv-footer">
+    ${footerHTML()}`;
+}
+
+function footerHTML() {
+  return `<footer class="sv-footer">
+      <label class="sv-check"><input type="checkbox" id="sv-autocal"${autoCalendar ? ' checked' : ''}> <span>Auto-read calendar days</span></label>
+      <p class="sv-hint">Opens each day on Calendar View to read Present or Absent. Stops when you click or press a key.</p>
       <div class="sv-clear">
-        <button class="sv-btn sv-btn-quiet" id="sv-dash" type="button">Open dashboard</button>
         <button class="sv-btn sv-btn-quiet" id="sv-clear" type="button"></button>
         <p class="sv-hint">${svEsc(SV_CLEAR_NOTE_SHORT)}</p>
       </div>
       Unofficial · not affiliated with S-VYASA · ${svEsc(svVersion())}
       ${detailsHTML()}
     </footer>`;
+}
+
+/** Month, course or calendar view: the page's own headline, one visual, then details. */
+function filteredPanelHTML() {
+  const subs = svSanitize(attendanceData?.subjects);
+  let mode = '';
+  if (currentView === 'month' && viewData) mode = svMonthMode(viewData);
+  else if (currentView === 'course-by-month' && viewData) mode = svCourseMode(viewData, svMatchSubject(viewData.courseName, subs), attendanceData?.scrapedAt);
+  else if (currentView === 'calendar' && calSeen) mode = svCalendarMode(ledgerData, calSeen.course, calSeen.cal, calUI);
+  return `${headerHTML(true)}${noticeHTML()}${mode}${footerHTML()}`;
+}
+
+/** CIA Overall and University Exam: what the page shows, explained. */
+function scorePanelHTML(rk) {
+  const mine = scoreView && scoreView.which === rk;
+  const body = !mine ? '<p class="sv-hint sv-pad" role="status">Reading this page…</p>' : rk === 'cia' ? svCiaMode(scoreView.entry) : svUniMode(scoreView.entry);
+  return `${headerHTML(false)}${guardNoticeHTML()}${body}${footerHTML()}`;
+}
+
+/** Any other page: the panel is a slim tab; opened, it shows only the last attendance verdict. */
+function slimPanelHTML(subs) {
+  return `${headerHTML(false)}${guardNoticeHTML()}<p class="sv-slim-verdict" role="status">${svEsc(svSlimText(subs).long)}</p>${footerHTML()}`;
 }
 
 /** Course view with one unique match: mark that subject's card in "By subject" and open it (display only). */
@@ -498,6 +573,7 @@ function setNote(text) {
 
 function renderPanel() {
   if (!panelEl) return;
+  applyRoute();
   const rows = svCaptureRows(panelEl);
   const scroll = panelEl.scrollTop;
   const detailsOpen = !!panelEl.querySelector('.sv-details[open]');
@@ -526,7 +602,13 @@ function renderPanel() {
       : r.changed ? 'Re-read: numbers updated'
       : 'Re-read: unchanged on this page. Reload the page to fetch the latest from the portal.');
   });
-  document.getElementById('sv-dash')?.addEventListener('click', () => { try { chrome.runtime.sendMessage({ type: 'open-dashboard' }); } catch (_) { /* context invalidated */ } });
+  document.getElementById('sv-cal-stop')?.addEventListener('click', () => { calAbort = true; });
+  document.getElementById('sv-autocal')?.addEventListener('change', (e) => {
+    autoCalendar = e.target.checked;
+    safeStorageSet({ svyasaSettings: { autoCalendar } });
+    if (autoCalendar) { calUI.note = ''; calTried.clear(); settleScan(false); } else calAbort = true;
+    renderPanel();
+  });
   const clearBtn = document.getElementById('sv-clear');
   if (clearBtn) svBindClear(clearBtn, svClearData); // same two-step control and clear action as the popup
   document.getElementById('sv-goto')?.addEventListener('click', () => {
@@ -536,12 +618,25 @@ function renderPanel() {
   });
 }
 
+/** A page the panel does not read: collapse to a slim tab; come back to the earlier open/closed state afterwards. */
+function applyRoute() {
+  const rk = routeKind();
+  if (rk === lastRoute) return;
+  if (rk === 'other') { openBeforeSlim = isPanelOpen; isPanelOpen = false; }
+  else if (lastRoute === 'other' && openBeforeSlim !== null) { isPanelOpen = openBeforeSlim; openBeforeSlim = null; }
+  lastRoute = rk;
+  if (toggleEl) applyOpenState();
+}
+
 function applyOpenState() {
+  const slim = routeKind() === 'other' && !isPanelOpen;
   panelEl.classList.toggle('sv-panel-hidden', !isPanelOpen);
   toggleEl.classList.toggle('sv-panel-hidden', !isPanelOpen);
+  toggleEl.classList.toggle('sv-slim', slim);
   toggleEl.setAttribute('aria-expanded', String(isPanelOpen));
-  toggleEl.setAttribute('aria-label', isPanelOpen ? 'Hide Vyasa Kit' : 'Show Vyasa Kit');
-  toggleEl.innerHTML = svIcon(isPanelOpen ? 'right' : 'left', 20);
+  const verdict = svSlimText(svSanitize(attendanceData?.subjects));
+  toggleEl.setAttribute('aria-label', isPanelOpen ? 'Hide Vyasa Kit' : slim ? `Show Vyasa Kit. ${verdict.long}` : 'Show Vyasa Kit');
+  toggleEl.innerHTML = slim ? `<span class="sv-slim-text">${svEsc(verdict.short)}</span>` : svIcon(isPanelOpen ? 'right' : 'left', 20);
   panelEl.inert = !isPanelOpen; // hidden panel must not be tabbable
 }
 
@@ -576,7 +671,8 @@ function createPanel() {
 // ── Bootstrap ──────────────────────────────────────────────────────
 function init() {
   if (document.getElementById('sv-panel')) return; // never mount twice
-  safeStorageGet(['svyasaAttendance', SV_LEDGER_KEY], (result) => {
+  safeStorageGet(['svyasaAttendance', SV_LEDGER_KEY, 'svyasaSettings'], (result) => {
+    autoCalendar = !(result.svyasaSettings && result.svyasaSettings.autoCalendar === false);
     const cached = result.svyasaAttendance;
     if (cached && svSanitize(cached.subjects).length) attendanceData = cached;
     ledgerData = svLedgerSane(result[SV_LEDGER_KEY]);

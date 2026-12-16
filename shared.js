@@ -431,7 +431,7 @@ function svBind(root) {
   });
 }
 
-// ── Read-only filtered-view sections (v1.1.8) ──────────────────────
+// ── Per-subject line, used by the course mode (modes.js) ───────────
 function svSubjectLine(sub) {
   const st = svStats(sub.present, sub.total);
   const pts = `${sub.present} of ${sub.total} attended · ${st.pct}%`;
@@ -443,44 +443,9 @@ function svSubjectLine(sub) {
   return { pts, verdict };
 }
 
-function svMiniTable(head, rows) {
-  return `<table class="sv-mini"><thead><tr>${head.map((h) => `<th scope="col">${svEsc(h)}</th>`).join('')}</tr></thead><tbody>${
-    rows.map((r) => `<tr><th scope="row">${svEsc(r.label)}</th><td>${r.taken}</td><td>${r.present}</td><td>${svPctDown(r.present, r.taken)}</td></tr>`).join('')
-  }</tbody></table>`;
-}
-
-/** The section under the "Filtered view" notice. Display only: built from the visible table, never stored. */
-function svViewSectionHTML(vd, match, fullReadAt) {
-  if (!vd) return '';
-  if (vd.view === 'course-by-month') {
-    let verdict = '';
-    if (match && match.kind === 'unique') {
-      const l = svSubjectLine(match.sub);
-      verdict = `<p class="sv-sec-verdict"><strong>${svEsc(l.verdict)}</strong><br>${svEsc(l.pts)}</p>
-        <p class="sv-hint">from your last full read at ${svEsc(svWhen(fullReadAt))}</p>`;
-    } else {
-      verdict = '<p class="sv-hint">No single subject matches this name, so no verdict is shown.</p>';
-    }
-    return `<section class="sv-view-sec" aria-label="Selected subject">
-      <h2 class="sv-sec-title">Selected subject</h2>
-      <div class="sv-sec-name">${svEsc(vd.courseName)}</div>
-      ${verdict}
-      ${vd.rows.length ? svMiniTable(['Month', 'Taken', 'Present', '%'], vd.rows) : ''}
-      <p class="sv-hint">As shown on the page now. Not saved.</p>
-    </section>`;
-  }
-  const c = vd.cards;
-  return `<section class="sv-view-sec" aria-label="${svEsc(vd.monthName)}">
-    <h2 class="sv-sec-title">${svEsc(vd.monthName)}</h2>
-    ${c ? `<p class="sv-sec-name">Month totals: taken ${c.taken}, present ${c.present}${Number.isFinite(c.absent) ? `, absent ${c.absent}` : ''}${Number.isFinite(c.notApplicable) ? `, not applicable ${c.notApplicable}` : ''}</p>` : ''}
-    ${vd.rows.length ? svMiniTable(['Subject', 'Taken', 'Present', '%'], vd.rows) : ''}
-    <p class="sv-hint">${svEsc(vd.monthName)} only. Not saved. Does not change your verdict.</p>
-  </section>`;
-}
-
 // ── Clear saved data ───────────────────────────────────────────────
 /** Every storage key this extension owns. Clearing removes all of them. */
-const SV_DATA_KEYS = ['svyasaAttendance', 'svyasaView', 'svyasaLedger', 'svyasaGuard', 'svyasaScores', 'svyasaRules'];
+const SV_DATA_KEYS = ['svyasaAttendance', 'svyasaView', 'svyasaLedger', 'svyasaGuard', 'svyasaScores'];
 /** "v1.1.7", read from the manifest so it can never drift from the real version. */
 const svVersion = () => {
   try { return 'v' + chrome.runtime.getManifest().version; } catch (_) { return ''; }
