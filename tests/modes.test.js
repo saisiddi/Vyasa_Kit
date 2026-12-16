@@ -4,7 +4,7 @@ const vm = require('vm');
 const path = require('path');
 const read = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
 const k = vm.runInNewContext(['shared.js', 'detect-view.js', 'ledger.js', 'scores.js', 'modes.js'].map(read).join('\n') +
-  '\n({ svTone, svBarItem, svCalendarMode, svCiaMode, svUniMode, svSlimText, svReadingLine, svCourseChangesHTML, svLedgerEmpty, svRecordSnapshot, svMakeSnap, svMergeDays, svMonthMode })');
+  '\n({ svTone, svBarItem, svAllMode, svCalendarMode, svCiaMode, svUniMode, svSlimText, svReadingLine, svCourseChangesHTML, svLedgerEmpty, svRecordSnapshot, svMakeSnap, svMergeDays, svMonthMode })');
 let pass = 0, fail = 0;
 const t = (name, fn) => { try { fn(); pass++; console.log('ok   ' + name); } catch (e) { fail++; console.log('FAIL ' + name + '\n     ' + e.message); } };
 const eq = (a, b) => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`got ${JSON.stringify(a)} want ${JSON.stringify(b)}`); };
@@ -82,6 +82,14 @@ t('page text is escaped everywhere', () => {
   const evil = '<img src=x onerror=1>';
   const all = k.svCiaMode({ rows: [{ name: evil, att: 80, ia1: 1, ia2: 2, ia20: 1 }] }) + k.svUniMode({ courses: [{ code: evil, title: evil, grade: evil, gp: 1, credits: 1 }] }) + k.svBarItem(evil, 1, 2);
   lacks(all, '<img');
+});
+t('all-courses mode: headline counts subjects below 75%, worst named with classes needed, worst-first rows, per-subject margins, no overall badge', () => {
+  const subs = [{ name: 'Alpha Studies', code: 'AAA111', present: 9, total: 10 }, { name: 'Beta Lab', code: 'BBB222', present: 6, total: 10 }, { name: 'Gamma Theory', code: 'CCC333', present: 3, total: 4 }, { name: 'Delta', code: 'DDD444', present: 749, total: 1000 }];
+  const h = k.svAllMode(subs);
+  has(h, '2 of 4 subjects below 75%'); has(h, 'Worst: BBB222 needs 6 more classes to reach 75%.');
+  has(h, '−6 need'); has(h, '−4 need'); has(h, '+2 skip'); has(h, '0 spare'); // 9/10: 900>=75*(10+2); 3/4 is exactly 75
+  has(h, 'data-w="74"'); has(h, 'class="sv-count sv-tone-edge"'); lacks(h, 'sv-overall-pct');
+  if (h.indexOf('BBB222') > h.indexOf('DDD444') || h.indexOf('DDD444') > h.indexOf('CCC333') || h.indexOf('CCC333') > h.indexOf('AAA111')) throw new Error('rows are not worst first');
 });
 t('modes.js touches no storage, network or the DOM', () => {
   for (const bad of ['chrome.', 'fetch(', 'document.', 'localStorage', 'eval(', 'innerHTML']) if (read('modes.js').replace(/^\s*\/\/.*$/gm, '').includes(bad)) throw new Error('found ' + bad);

@@ -502,7 +502,7 @@ function buildPanelHTML() {
   return `
     ${headerHTML(true)}
     ${noticeHTML()}
-    ${svReportHTML(subs, { animate: !hasAnimated })}
+    ${svAllMode(subs)}
     ${footerHTML()}`;
 }
 

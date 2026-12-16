@@ -25,6 +25,8 @@ try {
 
   let p = await panel(), st = await store();
   check('all view: banner "Viewing: All subjects / Overall"', p.includes('Viewing: All subjects / Overall'), p.slice(0, 200));
+  check('all view: headline counts subjects below 75%, three tiles, one bar row per subject', /\d of 3 subjects below 75%/.test(p) && (await b.eval(`document.querySelectorAll('#sv-panel .sv-count').length === 3 && document.querySelectorAll('#sv-panel .sv-arow').length === 3`)), p.slice(0, 300));
+  await evid('1-all');
   check('all view: attendance stored (3 subjects)', st.svyasaAttendance?.subjects.length === 3);
   check('all view: first snapshot in the ledger', st.svyasaLedger?.snaps.length === 1);
   check('guard stored as salt+hash; the display name is nowhere in storage', st.svyasaGuard?.hash?.length === 64 && !JSON.stringify(st).toLowerCase().includes('sample student'));

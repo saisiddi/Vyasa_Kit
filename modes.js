@@ -152,3 +152,57 @@ function svUniMode(entry) {
     visual: courses.length ? `<ul class="sv-tiles" aria-label="Courses and grades">${courses.map(tile).join('')}</ul>` : '',
   });
 }
+
+// ── My Attendance, All Courses + ALL: the per-subject picture ──────
+/** One subject: short code, a bar on a full 0-100 scale with the 75% line fixed, the % inside it, and "-N need" / "+N skip". Tap to plan (same planner as before). */
+function svAllRow(sub, i) {
+  const st = svStats(sub.present, sub.total); // st.margin: +n = can skip, -n = must attend (integer arithmetic)
+  const tone = svTone(sub.total, sub.present);
+  const w = Math.min(100, Math.floor((sub.present * 100) / sub.total));
+  const pct = svPctDown(sub.present, sub.total);
+  const right = st.margin < 0 ? `<span class="sv-amargin sv-need">−${-st.margin} need</span>`
+    : st.margin > 0 ? `<span class="sv-amargin sv-skip">+${st.margin} skip</span>` : '<span class="sv-amargin sv-spare">0 spare</span>';
+  const said = st.margin < 0 ? `needs ${-st.margin} more ${svPlural(-st.margin, 'class', 'classes')}` : st.margin > 0 ? `can skip ${st.margin} ${svPlural(st.margin, 'class', 'classes')}` : 'has none to spare';
+  const id = `sv-plan-${i}`;
+  return `<li class="sv-row sv-arow sv-tone-${tone}" data-p="${sub.present}" data-t="${sub.total}" data-n="1" data-i="${i}" data-k="${svEsc(sub.code || sub.name)}">
+    <button class="sv-row-btn" type="button" aria-expanded="false" aria-controls="${id}" aria-label="${svEsc(`${sub.name}: ${pct}, ${said}. Tap to plan.`)}">
+      <span class="sv-badge">${svEsc(svAbbr(sub))}</span>
+      <span class="sv-abar" aria-hidden="true"><span class="sv-abar-fill" data-w="${w}"></span><span class="sv-bar-target"></span><span class="sv-abar-pct">${pct}</span></span>
+      ${right}
+      <span class="sv-chev">${svIcon('down', 16)}</span>
+    </button>
+    <div class="sv-plan" id="${id}" hidden>
+      <p class="sv-plan-name">${svEsc(sub.name)} · ${sub.present} of ${sub.total} attended</p>
+      <div class="sv-stepper" role="group" aria-label="Number of classes">
+        <button class="sv-step" type="button" data-d="-1" aria-label="Fewer classes">${svIcon('minus', 16)}</button>
+        <span class="sv-n" aria-live="polite"><b>1</b> class</span>
+        <button class="sv-step" type="button" data-d="1" aria-label="More classes">${svIcon('plus', 16)}</button>
+      </div>
+      <div class="sv-results" aria-live="polite">${svWhatIfHTML(sub.present, sub.total, 1)}</div>
+    </div>
+  </li>`;
+}
+
+function svAllMode(subs) {
+  const list = svSanitize(subs);
+  if (!list.length) return '';
+  const rows = list.map((s) => ({ s, st: svStats(s.present, s.total), tone: svTone(s.total, s.present) }));
+  rows.sort((a, b) => a.st.margin - b.st.margin || svAbbr(a.s).localeCompare(svAbbr(b.s))); // worst first: most classes needed, then least to spare
+  const n = { low: 0, edge: 0, ok: 0 };
+  rows.forEach((r) => { n[r.tone] += 1; });
+  const M = rows.length, w = rows[0], code = svAbbr(w.s);
+  const cls = (k) => svPlural(k, 'class', 'classes');
+  const worst = w.st.margin < 0 ? `Worst: ${code} needs ${-w.st.margin} more ${cls(-w.st.margin)} to reach ${MIN_PERCENT}%.`
+    : w.st.margin > 0 ? `Tightest: ${code} has ${w.st.margin} ${cls(w.st.margin)} to spare.` : `${code} is exactly on ${MIN_PERCENT}% with none to spare.`;
+  const P = list.reduce((a, s) => a + s.present, 0), T = list.reduce((a, s) => a + s.total, 0);
+  const tile = (tone, num, label) => `<li class="sv-count sv-tone-${tone}"><span class="sv-count-n">${num}</span><span class="sv-count-l">${label}</span></li>`;
+  return `<section class="sv-mode sv-allmode" aria-label="Attendance by subject">
+    <h2 class="sv-headline">${n.low} of ${M} ${svPlural(M, 'subject', 'subjects')} below ${MIN_PERCENT}%</h2>
+    <p class="sv-subline">${svEsc(worst)}</p>
+    <ul class="sv-counts" aria-label="Subjects by status">${tile('low', n.low, `Below ${MIN_PERCENT}%`)}${tile('edge', n.edge, `On the line, exactly ${MIN_PERCENT}%`)}${tile('ok', n.ok, 'Safe')}</ul>
+    <p class="sv-overall">Overall: ${P} present of ${T} classes (${svPctDown(P, T)}). Each subject counts on its own.</p>
+    <div class="sv-section-hdr"><h2 class="sv-section-title">By subject, worst first</h2><span class="sv-hint">Tap a subject to plan</span></div>
+    <ul class="sv-rows sv-arows">${rows.map((r, i) => svAllRow(r.s, i)).join('')}</ul>
+    <p class="sv-rule-note">${svRuleNote()}</p>
+  </section>`;
+}

@@ -291,3 +291,24 @@
 .sv-root ol { list-style: none; }
 .sv-mode .sv-bar-track, .sv-mode .sv-bar-fill, .sv-score .sv-bar-track, .sv-score .sv-bar-fill { display: block; }
 .sv-bar-fill { min-width: 0; }
+
+/* ── All Courses: counts, then one bar per subject on a full 0-100 scale ── */
+.sv-allmode .sv-section-hdr { padding: 16px 0 8px; }
+.sv-allmode .sv-rows { padding: 0 0 16px; }
+.sv-counts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
+.sv-count { background: var(--sv-raised); border-radius: 12px; border-top: 3px solid var(--c); padding: 12px; display: grid; gap: 4px; align-content: start; }
+.sv-count-n { font: 600 24px/1.15 var(--sv-sans); color: var(--c); }
+.sv-count-l { font-size: 12px; color: var(--sv-muted); }
+.sv-overall { font-size: 12px; color: var(--sv-muted); margin-bottom: 8px; }
+.sv-arow .sv-row-btn { display: grid; grid-template-columns: auto 1fr 72px 16px; gap: 12px; align-items: center; min-height: 48px; padding: 8px 12px; }
+.sv-arow .sv-badge { min-width: 48px; text-align: center; }
+.sv-abar { position: relative; display: block; height: 24px; border-radius: 6px; background: var(--sv-track); overflow: hidden; }
+.sv-abar-fill { position: absolute; top: 0; bottom: 0; left: 0; display: block; width: 0; background: var(--c); }
+.sv-abar .sv-bar-target { top: 0; height: 100%; width: 2px; }
+.sv-abar-pct { position: absolute; left: 4px; top: 50%; transform: translateY(-50%); padding: 0 4px; border-radius: 4px; background: var(--sv-bg); color: var(--sv-text); font: 600 12px/16px var(--sv-sans); }
+.sv-amargin { font: 600 14px/1.15 var(--sv-sans); text-align: right; white-space: nowrap; }
+.sv-need { color: var(--sv-danger); }
+.sv-skip { color: var(--sv-safe); }
+.sv-spare { color: var(--sv-edge); }
+.sv-plan-name { font-size: 12px; color: var(--sv-muted); margin-bottom: 8px; }
+.sv-abar-fill { transition: none; }

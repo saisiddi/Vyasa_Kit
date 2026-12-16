@@ -59,7 +59,7 @@ const sum = (rows, k) => rows.reduce((a, r) => a + r[k], 0);
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 // order-insensitive: the panel lists months in academic order, the page does not
 const rowsMap = (rows) => JSON.stringify(rows.map((r) => [String(r.label).toLowerCase(), r.taken, r.present]).sort());
-const panelMini = () => page.run(() => Array.from(document.querySelectorAll('#sv-panel table.sv-mini tbody tr')).map((tr) => { const c = Array.from(tr.children).map((x) => x.textContent.trim()); return { label: c[0], taken: parseInt(c[1], 10), present: parseInt(c[2], 10) }; }));
+const panelMini = () => page.run(() => Array.from(document.querySelectorAll('#sv-panel .sv-barrow')).map((li) => { const m = /(\d+) of (\d+) attended/.exec(li.querySelector('.sv-barrow-num').textContent); return { label: li.querySelector('.sv-barrow-label').textContent.trim(), taken: +m[2], present: +m[1] }; }));
 const isMonth = (l) => /^(january|february|march|april|may|june|july|august|september|october|november|december)$/i.test(l);
 /** The page is settled when its table has the wanted kind of rows and two reads 600 ms apart are identical. */
 async function settlePage(kind /* 'months' | 'subjects' */, ms = 9000) {
@@ -93,9 +93,29 @@ await check('A1', 'All Courses + ALL: panel totals = sum of page rows; storage w
   const m = /(\d+) present of (\d+) classes/.exec(p.slice(p.indexOf('Viewing:')));
   const st = await getStore(); const subs = st.svyasaAttendance?.subjects || [];
   const T = sum(pg.rows, 'taken'), P = sum(pg.rows, 'present');
+  await page.shot(path.join(EVID, 'mode-all.png'));
   baseline = { subjects: JSON.stringify(subs), snaps: st.svyasaLedger?.snaps?.length, T, P };
   const ok = pg.rows.length > 0 && m && +m[1] === P && +m[2] === T && sum(subs.map((s) => ({ t: s.total })), 't') === T && sum(subs.map((s) => ({ p: s.present })), 'p') === P && subs.length === pg.rows.length;
   return { ok, why: ok ? '' : `rows=${pg.rows.length} pageT=${T} pageP=${P} panel=${m && m[2]}/${m && m[1]} stored=${subs.length} subjects` };
+});
+
+await check('A1b', 'All Courses bars: every bar % and need/skip number, the tile counts and the headline equal values computed from the page table', async () => {
+  await toAll(); await sleep(800);
+  const pg = (await settlePage('subjects'))?.pg || { rows: [] };
+  // independent integer arithmetic: meets iff present*100 >= 75*taken; skip floored, need ceiled
+  const exp = pg.rows.map((r) => { const d = 100 * r.present - 75 * r.taken; return { pct: (Math.floor((1000 * r.present) / r.taken) / 10).toFixed(1) + '%', w: String(Math.min(100, Math.floor((100 * r.present) / r.taken))), m: d < 0 ? '−' + Math.ceil(-d / 25) + ' need' : d > 0 ? '+' + Math.floor(d / 75) + ' skip' : '0 spare', mar: d < 0 ? -Math.ceil(-d / 25) : Math.floor(d / 75), tone: d < 0 ? 'low' : d === 0 ? 'edge' : 'ok' }; });
+  await until(async () => (await page.run(() => document.querySelectorAll('#sv-panel .sv-arow').length)) === exp.length, 4000, 200);
+  const got = await page.run(() => ({ rows: Array.from(document.querySelectorAll('#sv-panel .sv-arow')).map((li) => ({ pct: li.querySelector('.sv-abar-pct').textContent.trim(), m: li.querySelector('.sv-amargin').textContent.trim(), w: li.querySelector('.sv-abar-fill').dataset.w, cls: li.className })), counts: Array.from(document.querySelectorAll('#sv-panel .sv-count-n')).map((e) => +e.textContent), head: document.querySelector('#sv-panel .sv-allmode .sv-headline')?.textContent.trim(), marker: !!document.querySelector('#sv-panel .sv-arow .sv-bar-target'), badge: !!document.querySelector('#sv-panel .sv-overall-pct') }));
+  const key = (x) => x.pct + '|' + x.m;
+  const same2 = JSON.stringify(exp.map(key).sort()) === JSON.stringify(got.rows.map(key).sort());
+  const sorted = got.rows.every((r, i) => i === 0 || (+r.m.replace(/[^\d+−-]/g, '').replace('−', '-') || 0) >= (+got.rows[i - 1].m.replace(/[^\d+−-]/g, '').replace('−', '-') || 0));
+  const widths = JSON.stringify(exp.map((e) => e.w).sort()) === JSON.stringify(got.rows.map((r) => r.w).sort());
+  const n = { low: exp.filter((e) => e.tone === 'low').length, edge: exp.filter((e) => e.tone === 'edge').length, ok: exp.filter((e) => e.tone === 'ok').length };
+  const counts = JSON.stringify(got.counts) === JSON.stringify([n.low, n.edge, n.ok]);
+  const head = got.head === `${n.low} of ${exp.length} ${exp.length === 1 ? 'subject' : 'subjects'} below 75%`;
+  await page.shot(path.join(EVID, 'mode-all-courses.png'));
+  const ok = exp.length > 0 && same2 && sorted && widths && counts && head && got.marker && !got.badge;
+  return { ok, why: ok ? '' : `rows=${exp.length}/${got.rows.length} valuesEqual=${same2} worstFirst=${sorted} barWidths=${widths} tileCounts=${counts} headline=${head} marker=${got.marker} overallBadgeGone=${!got.badge}` };
 });
 
 // ── A2 ──────────────────────────────────────────────────────────────
@@ -123,6 +143,7 @@ for (const pick of [0, 1, 2]) {
     const unchanged = JSON.stringify(st.svyasaAttendance?.subjects) === baseline.subjects && st.svyasaLedger?.snaps?.length === baseline.snaps;
     const monthsOk = rowsMap(mini) === rowsMap(pg.rows) && mini.length === pg.rows.length;
     const elapsed = bannerMs;
+    if (pick === 0) await page.shot(path.join(EVID, 'mode-course.png'));
     const ok = !!b.v && bannerMs <= 3000 && !!follow.v && unchanged;
     return { ok, note: `banner ${bannerMs} ms, page settled ${set.ms} ms, panel followed ${follow.ms} ms`, why: ok ? '' : `banner=${!!b.v} elapsed=${elapsed} panel=${m && m[1]}/${m && m[2]} cards=${pg.cards.present}/${pg.cards.taken} unchanged=${unchanged} monthRowsMatch=${monthsOk}` };
   });
@@ -139,50 +160,100 @@ await check('A3', 'All Courses + one month: month section numbers = page table',
   const set = await settlePage('subjects');
   if (!set) return { ok: false, why: 'page never settled on subject rows' };
   const pg = set.pg;
-  await until(async () => /Month totals: taken (\d+), present (\d+)/.test(await panelText()) && (await panelMini()).length === pg.rows.length, 3000, 200);
+  await until(async () => /you attended (\d+) of (\d+) classes/.test(await panelText()) && (await panelMini()).length === pg.rows.length, 3000, 200);
   const p = await panelText(); const mini = await panelMini();
-  const m = /Month totals: taken (\d+), present (\d+)/.exec(p);
-  const ok = !!ok1.v && !!m && +m[1] === pg.cards.taken && +m[2] === pg.cards.present && rowsMap(mini) === rowsMap(pg.rows) && mini.length === pg.rows.length && pg.rows.length > 0;
-  return { ok, why: ok ? '' : `banner=${!!ok1.v} totals=${m && m[1]}/${m && m[2]} cards=${pg.cards.taken}/${pg.cards.present} rows page=${pg.rows.length} panel=${mini.length}` };
+  const m = /you attended (\d+) of (\d+) classes/.exec(p); // headline: present of taken
+  await page.shot(path.join(EVID, 'mode-month.png'));
+  const ok = !!ok1.v && !!m && +m[2] === pg.cards.taken && +m[1] === pg.cards.present && rowsMap(mini) === rowsMap(pg.rows) && mini.length === pg.rows.length && pg.rows.length > 0;
+  return { ok, why: ok ? '' : `banner=${!!ok1.v} headline=${m && m[1]}/${m && m[2]} cards=${pg.cards.present}/${pg.cards.taken} rows page=${pg.rows.length} panel=${mini.length}` };
 });
 await toAll();
 
 // ── A4 ──────────────────────────────────────────────────────────────
 const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
-await check('A4', 'Calendar View: the extension reads every day by itself; each stored list equals what the day shows; no day left open', async () => {
-  const opts = (await readPage()).sels[0].opts.filter((o) => o.v.toLowerCase() !== 'all');
-  const course = opts[0]; const code = course.v.toUpperCase();
-  // forget this course's saved days first, so only the extension's own reading can fill them (rig profile data only)
-  await store.run((code) => new Promise((r) => chrome.storage.local.get('svyasaLedger', (o) => { const L = o.svyasaLedger; if (L && L.days) delete L.days[code]; chrome.storage.local.set({ svyasaLedger: L }, r); })), code);
-  await setSel(0, course.v);
-  await until(async () => (await readPage()).sels[1]?.opts.some((x) => x.v.toLowerCase() === 'calendar'), 4000, 100);
-  await setSel(1, 'calendar');          // from here the script clicks NOTHING until the extension has finished
-  await sleep(2500);
-  const days = await page.run(() => Array.from(document.querySelectorAll('mwl-calendar-month-cell.cal-in-month.cal-has-events')).map((c) => ({ d: parseInt(c.querySelector('.cal-day-number').textContent, 10), n: parseInt(c.querySelector('.cal-day-badge')?.textContent, 10) })).filter((x) => x.n >= 1));
-  const ym = await page.run(() => { for (const el of document.querySelectorAll('h1,h2,h3,h4,h5,h6,span,div,p')) { if (el.children.length) continue; const m = /^(\w+)\s+(\d{4})$/.exec(el.textContent.replace(/\s+/g, ' ').trim()); if (m) return [m[1].toLowerCase(), +m[2]]; } return null; });
+const clearDays = (code) => store.run((code) => new Promise((r) => chrome.storage.local.get('svyasaLedger', (o) => { const L = o.svyasaLedger; if (L && L.days) delete L.days[code]; chrome.storage.local.set({ svyasaLedger: L }, r); })), code);
+const clickLog = () => page.run(() => { window.__vk = window.__vk || { times: [] }; if (!window.__vkHooked) { window.__vkHooked = true; document.addEventListener('click', (e) => { if (!e.isTrusted) window.__vk.times.push(Date.now()); }, true); } window.__vk.times = []; });
+const clickTimes = () => page.run(() => window.__vk.times);
+const calDays = () => page.run(() => Array.from(document.querySelectorAll('mwl-calendar-month-cell.cal-in-month.cal-has-events')).map((c) => ({ d: parseInt(c.querySelector('.cal-day-number').textContent, 10), n: parseInt(c.querySelector('.cal-day-badge')?.textContent, 10) })).filter((x) => x.n >= 1));
+const calYM = () => page.run(() => { for (const el of document.querySelectorAll('h1,h2,h3,h4,h5,h6,span,div,p')) { if (el.children.length) continue; const m = /^(\w+)\s+(\d{4})$/.exec(el.textContent.replace(/\s+/g, ' ').trim()); if (m) return [m[1].toLowerCase(), +m[2]]; } return null; });
+const prevMonth = async () => { const r = await page.run(() => { const b = Array.from(document.querySelectorAll('button,div,span')).find((e) => e.children.length === 0 && e.textContent.trim() === 'Previous'); if (!b) return null; const q = b.getBoundingClientRect(); return { x: q.x + q.width / 2, y: q.y + q.height / 2 }; }); if (r) await page.click(r.x, r.y); await sleep(2200); return !!r; };
+const keyOf = (ym, d) => `${ym[1]}-${String(MONTHS.indexOf(ym[0]) + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+let A4course = null;
+async function openCalendarFor(course) { await setSel(0, course.v); await until(async () => (await readPage()).sels[1]?.opts.some((x) => x.v.toLowerCase() === 'calendar'), 4000, 100); await setSel(1, 'calendar'); }
+
+await check('A4', 'Calendar auto-read: waits 2 s idle, >=400 ms between days, shows progress + Stop, fills every day, lists equal the page, nothing left open', async () => {
+  A4course = (await readPage()).sels[0].opts.filter((o) => o.v.toLowerCase() !== 'all')[0];
+  const code = A4course.v.split('|')[0].trim().toUpperCase();
+  await clearDays(code); await clickLog();
+  await openCalendarFor(A4course);        // from here the script clicks NOTHING until the extension has finished
+  await sleep(1500);
+  const early = (await clickTimes()).length;
+  await sleep(1200);
+  const days = await calDays(), ym = await calYM();
   if (!days.length || !ym) return { ok: false, why: `no days with classes on screen (days=${days.length}, header=${!!ym})` };
-  const pre = `${ym[1]}-${String(MONTHS.indexOf(ym[0]) + 1).padStart(2, '0')}-`;
-  const keyOf = (d) => pre + String(d).padStart(2, '0');
-  const t0 = Date.now();
-  const full = await until(async () => { const rec = (await getStore()).svyasaLedger?.days?.[code] || {}; return days.every((x) => rec[keyOf(x.d)]?.s?.length === x.n); }, 30000, 500);
-  const readMs = Date.now() - t0;
-  const openAfter = await until(async () => (await page.run(() => document.querySelectorAll('mwl-calendar-month-cell.cal-open').length)) === 0, 4000, 250);
-  await page.shot(path.join(EVID, 'A4-after-auto-read.png'));
-  if (!full.v) return { ok: false, why: `extension did not store every day within 30 s (${days.length} days with classes)` };
-  // answer key: now the SCRIPT opens each day and reads what the page shows
+  let sawProgress = false, sawStop = false;
+  const full = await until(async () => {
+    const t = await panelText();
+    if (/Reading days… \d+ of \d+/.test(t)) { sawProgress = true; sawStop = sawStop || await page.run(() => !!document.getElementById('sv-cal-stop')); }
+    const rec = (await getStore()).svyasaLedger?.days?.[code] || {};
+    return days.every((x) => rec[keyOf(ym, x.d)]?.s?.length === x.n);
+  }, 40000, 250);
+  await sleep(1500);
+  const times = await clickTimes(); const gaps = times.slice(1).map((t, i) => t - times[i]); const minGap = gaps.length ? Math.min(...gaps) : 9999;
+  const openAfter = await page.run(() => document.querySelectorAll('mwl-calendar-month-cell.cal-open').length);
+  await page.shot(path.join(EVID, 'mode-calendar.png'));
+  if (!full.v) return { ok: false, why: `extension did not store every day within 40 s (${days.length} days)` };
   const rec = (await getStore()).svyasaLedger.days[code]; let mismatches = 0;
-  for (const x of days) {
+  for (const x of days) {  // answer key: now the SCRIPT opens each day (a real click) and reads what the page shows
     const pos = await page.run((d) => { const c = Array.from(document.querySelectorAll('mwl-calendar-month-cell.cal-in-month.cal-has-events')).find((e) => parseInt(e.querySelector('.cal-day-number').textContent, 10) === d); c.scrollIntoView({ block: 'center' }); const r = c.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }, x.d);
     await page.click(pos.x, pos.y); await sleep(900);
     const shown = (await page.run(() => Array.from(document.querySelectorAll('.cal-open-day-events .cal-event-title')).map((e) => e.textContent.trim()))).map((t) => t[0]).join('');
-    if (shown !== rec[keyOf(x.d)].s) mismatches++;
+    if (shown !== rec[keyOf(ym, x.d)].s) mismatches++;
     const again = await page.run(() => { const q = document.querySelector('mwl-calendar-month-cell.cal-open')?.getBoundingClientRect(); return q && { x: q.x + q.width / 2, y: q.y + q.height / 2 }; });
     if (again) { await page.click(again.x, again.y); await until(async () => !(await page.run(() => document.querySelector('mwl-calendar-month-cell.cal-open'))), 2000, 200); }
   }
-  const ok = !!openAfter.v && mismatches === 0;
-  return { ok, note: `${days.length} days read by the extension in ${readMs} ms`, why: ok ? '' : `leftOpenByExtension=${!openAfter.v} mismatches=${mismatches}/${days.length}` };
+  const ok = early === 0 && minGap >= 400 && openAfter === 0 && mismatches === 0 && sawProgress && sawStop && times.length >= days.length;
+  return { ok, note: `${days.length} days, ${times.length} script clicks, smallest gap ${minGap} ms`, why: ok ? '' : `clicksInFirst1.5s=${early} minGap=${minGap} openAfter=${openAfter} mismatches=${mismatches}/${days.length} progressLine=${sawProgress} stopButton=${sawStop}` };
 });
-await toAll();
+
+await check('A4b', 'Calendar auto-read: a click during the run stops it, and it does not restart', async () => {
+  await clickLog();
+  let days = [];
+  for (let i = 0; i < 4 && days.length < 3; i++) { await prevMonth(); days = await calDays(); }   // a fresh earlier month with enough days to interrupt
+  if (days.length < 3) return { ok: false, why: 'NOT TESTED: no earlier month with at least 3 days with classes' };
+  const ym = await calYM(), code = A4course.v.split('|')[0].trim().toUpperCase();
+  const started = await until(async () => /Reading days… \d+ of \d+/.test(await panelText()), 15000, 150);
+  if (!started.v) return { ok: false, why: 'the run never started in the earlier month' };
+  const pos = await page.run(() => { const e = document.querySelector('#sv-panel .sv-sync span'); const q = e.getBoundingClientRect(); return { x: q.x + q.width / 2, y: q.y + q.height / 2 }; });
+  await page.click(pos.x, pos.y);                      // a real click on a non-interactive part of the panel
+  await sleep(1500); const n1 = (await clickTimes()).length; await sleep(4000); const n2 = (await clickTimes()).length;
+  const gone = !(await panelText()).includes('Reading days');
+  const rec = (await getStore()).svyasaLedger?.days?.[code] || {};
+  const read = days.filter((x) => rec[keyOf(ym, x.d)]?.s).length;
+  const openAfter = await page.run(() => document.querySelectorAll('mwl-calendar-month-cell.cal-open').length);
+  const ok = gone && n2 === n1 && read < days.length && openAfter === 0;
+  return { ok, why: ok ? '' : `progressLineGone=${gone} clicksAfterStop=${n2 - n1} read=${read}/${days.length} openAfter=${openAfter}` };
+});
+
+await check('A4c', 'Auto-read OFF: the extension clicks nothing', async () => {
+  await page.run(() => document.getElementById('sv-autocal') && 0);
+  const box = await page.run(() => { const e = document.getElementById('sv-autocal'); const q = e.getBoundingClientRect(); return { x: q.x + q.width / 2, y: q.y + q.height / 2 }; });
+  await page.click(box.x, box.y); await sleep(500);
+  const saved = (await getStore()).svyasaSettings?.autoCalendar === false;
+  await clickLog();
+  let days = [];
+  for (let i = 0; i < 4 && days.length < 1; i++) { await prevMonth(); days = await calDays(); }
+  await sleep(6000);
+  const clicks = (await clickTimes()).length;
+  const note = (await panelText()).includes('Auto-read is off');
+  await page.shot(path.join(EVID, 'A4c-off.png'));
+  const box2 = await page.run(() => { const e = document.getElementById('sv-autocal'); const q = e.getBoundingClientRect(); return { x: q.x + q.width / 2, y: q.y + q.height / 2 }; });
+  await page.click(box2.x, box2.y); await sleep(500);   // put the setting back ON
+  const back = (await getStore()).svyasaSettings?.autoCalendar !== false;
+  await toAll();
+  const ok = saved && clicks === 0 && note && back && days.length >= 1;
+  return { ok, why: ok ? '' : `settingSaved=${saved} scriptClicks=${clicks} noteShown=${note} restoredOn=${back} daysOnScreen=${days.length}` };
+});
 
 // ── A5 ──────────────────────────────────────────────────────────────
 const tablesOf = () => page.run(() => Array.from(document.querySelectorAll('table')).map((t) => ({ heads: Array.from(t.querySelectorAll('thead th')).map((h) => h.textContent.replace(/\s+/g, ' ').trim()), rows: Array.from(t.querySelectorAll('tbody tr')).map((tr) => Array.from(tr.children).map((c) => c.textContent.replace(/\s+/g, ' ').trim())) })));
@@ -229,20 +300,64 @@ await check('A6', 'University Exam: values by header; missing SGPA stored as not
 
 // ── A7 + A8 ─────────────────────────────────────────────────────────
 await goHash(SUBJECTWISE); await toAll(); await sleep(1500);
-await check('A7', 'dashboard opens; totals equal the panel and the page; "SGPA not published" shown when missing', async () => {
-  const pg = await readPage(); const T = sum(pg.rows, 'taken'), P = sum(pg.rows, 'present');
-  const p = await panelText(); const pm = /(\d+) present of (\d+) classes/.exec(p.slice(p.indexOf('Viewing:')));
-  const d = await br.open(`chrome-extension://${EXT}/dashboard.html`);
-  await d.send('Runtime.enable'); d.on((e) => { if (e.method === 'Runtime.exceptionThrown') errors.push('dashboard: ' + (e.params.exceptionDetails.exception?.description || e.params.exceptionDetails.text).slice(0, 200)); });
-  await sleep(2500);
-  const text = await d.run(() => document.body.innerText);
-  await d.shot(path.join(EVID, 'A7-dashboard.png'));
-  const u = (await getStore()).svyasaScores?.uni;
-  await br.send('Target.closeTarget', { targetId: d.targetId });
-  const dm = new RegExp(`${P} present of ${T} classes`).test(text);
-  const sg = !u || u.sgpaPublished || /SGPA not published/.test(text);
-  const ok = dm && !!pm && +pm[1] === P && +pm[2] === T && sg;
-  return { ok, why: ok ? '' : `dashboardHasTotals=${dm} panelEqualsPage=${!!pm && +pm[1] === P && +pm[2] === T} sgpaNote=${sg}` };
+const nonAttSelects = () => page.run(() => Array.from(document.querySelectorAll('select')).filter((x) => !x.closest('app-subject-wise-attendance')).map((x) => ({ text: x.options[x.selectedIndex]?.textContent.trim() || '', n: x.options.length })));
+const readingLine = async () => (await panelText()).match(/Reading: [^|]*?(?= (?:Data read|Do not|IA marks|No IA|No results|\d+ courses?|Viewing|Live|Shown|Refresh)|$)/)?.[0] || '';
+const hdr = () => page.run(() => document.getElementById('sv-reading')?.textContent.trim() || '');
+const ciaFromPanel = () => page.run(() => Array.from(document.querySelectorAll('#sv-panel .sv-score')).map((li) => { const lines = Array.from(li.querySelectorAll('.sv-score-line')).map((l) => l.lastElementChild.textContent.trim()); return { name: li.querySelector('.sv-score-name').textContent.trim(), att: li.querySelector('.sv-score-att strong').textContent.trim(), ia1: lines[0], ia2: lines[1] }; }));
+const ciaFromPage = async () => { const exp = []; for (const t of await tablesOf()) { const iN = hi(t.heads, /^subjects?$/); if (iN < 0) continue; const ix = { att: hi(t.heads, /^attendance/), a1: hi(t.heads, /^ia-?\s*1$/), a2: hi(t.heads, /^ia-?\s*2$/) }; for (const r of t.rows) if (r.length === t.heads.length) { const att = ix.att >= 0 ? num(r[ix.att]) : null, a1 = ix.a1 >= 0 ? num(r[ix.a1]) : null, a2 = ix.a2 >= 0 ? num(r[ix.a2]) : null; exp.push({ name: r[iN], att: att === null ? 'not published' : att + '%', ia1: a1 === null ? 'not published' : `${a1} of 30`, ia2: a2 === null ? 'not published' : `${a2} of 30` }); } } return exp; };
+
+await check('A7a', 'Attendance -> CIA Overall -> University Exam -> Attendance: the header names each page and the panel values equal the page cells', async () => {
+  const bad = [];
+  // 1 attendance
+  if (!/^Reading: My Attendance/.test(await hdr())) bad.push('attendance header=' + (await hdr()));
+  // 2 CIA
+  const t0 = Date.now();
+  await page.run((h) => { location.hash = h; }, '#/assessment-angular/assessment/student/scores/overall');
+  const sem = async () => (await nonAttSelects())[0]?.text || '';
+  const cia = await until(async () => { const exp = await ciaFromPage(); const got = await ciaFromPanel(); return exp.length > 0 && same(exp, got) && (await hdr()) === `Reading: CIA Overall · ${await sem()}` && exp; }, 8000, 250);
+  if (!cia.v) bad.push(`CIA: header="${await hdr()}" semester="${await sem()}" panelRows=${(await ciaFromPanel()).length} pageRows=${(await ciaFromPage()).length} valuesEqual=${same(await ciaFromPage(), await ciaFromPanel())}`);
+  await page.shot(path.join(EVID, 'mode-cia.png'));
+  // 3 University Exam
+  await page.run((h) => { location.hash = h; }, '#/assessment-angular/assessment/student/scores/universityexam'); await sleep(1500);
+  await page.run(() => { const s = document.querySelectorAll('select')[0]; s.selectedIndex = s.options.length - 1; s.dispatchEvent(new Event('change', { bubbles: true })); });
+  const uniExp = async () => { const tabs = await tablesOf(); const out = []; for (const t of tabs) { if (!t.heads.map((x) => x.toLowerCase()).includes('course code') || hi(t.heads, /^grade point/) < 0) continue; const ix = { code: hi(t.heads, /^course code/), gr: hi(t.heads, /^result\/grade/), gp: hi(t.heads, /^grade point/), cr: hi(t.heads, /^credits$/) }; for (const r of t.rows) if (r.length === t.heads.length) out.push({ code: r[ix.code], grade: r[ix.gr], meta: `${num(r[ix.gp]) === null ? 'not published' : num(r[ix.gp])} grade points · ${num(r[ix.cr]) === null ? 'not published' : num(r[ix.cr])} credits` }); } const cur = tabs.find((t) => /^current semester performance/i.test(t.heads[0] || '')); const cells = cur?.rows[0]?.length ?? -1, heads = cur?.heads.length ?? -1; const complete = cells === heads || cells === heads - 1; const si = cur ? hi(cur.heads, /sgpa/) : -1; const sg = complete && si >= 0 ? num(cur.rows[0][si - (cells === heads ? 0 : 1)]) : null; return { out, sg }; };
+  const uniGot = () => page.run(() => ({ tiles: Array.from(document.querySelectorAll('#sv-panel .sv-tile')).map((li) => ({ code: li.querySelector('.sv-tile-code').textContent.trim(), grade: li.querySelector('.sv-tile-grade').textContent.trim(), meta: li.querySelector('.sv-tile-meta').textContent.trim() })), head: document.querySelector('#sv-panel .sv-headline')?.textContent || '' }));
+  const uni = await until(async () => { const e = await uniExp(); const g = await uniGot(); const sels = (await nonAttSelects()).map((x) => x.text).filter(Boolean); return e.out.length > 0 && same(e.out, g.tiles) && g.head.includes(`SGPA: ${e.sg === null ? 'not published' : e.sg}.`) && (await hdr()) === 'Reading: University Exam · ' + sels.join(' · ') && e; }, 9000, 300);
+  if (!uni.v) { const e = await uniExp(), g = await uniGot(); bad.push(`University Exam: header="${await hdr()}" pageCourses=${e.out.length} panelTiles=${g.tiles.length} equal=${same(e.out, g.tiles)} sgpaExpected=${e.sg === null ? 'not published' : 'a number'} headlineHasIt=${g.head.includes(`SGPA: ${e.sg === null ? 'not published' : e.sg}.`)}`); }
+  await page.shot(path.join(EVID, 'mode-uni.png'));
+  // 4 back to attendance
+  await page.run((h) => { location.hash = h; }, SUBJECTWISE);
+  const back = await until(async () => { const pg = await readPage(); const p = await panelText(); const m = /(\d+) present of (\d+) classes/.exec(p); return /^Reading: My Attendance/.test(await hdr()) && pg.rows.length > 0 && m && +m[1] === sum(pg.rows, 'present') && +m[2] === sum(pg.rows, 'taken'); }, 9000, 300);
+  if (!back.v) bad.push('back on attendance: header=' + (await hdr()));
+  return { ok: bad.length === 0, why: bad.join(' | ') };
+});
+
+await check('A7b', 'Any other ERP page: the panel collapses to the slim tab with the last verdict', async () => {
+  const pos = await page.run(() => { const e = Array.from(document.querySelectorAll('a,li,span,div')).find((x) => x.children.length === 0 && x.textContent.trim() === 'My DashBoard'); if (!e) return null; const q = e.getBoundingClientRect(); return { x: q.x + q.width / 2, y: q.y + q.height / 2 }; });
+  if (!pos) return { ok: false, why: 'could not find the "My DashBoard" menu item' };
+  await page.click(pos.x, pos.y);        // a menu click: it only navigates
+  const slim = await until(async () => { const r = await page.run(() => ({ hash: location.hash, hidden: document.getElementById('sv-panel').classList.contains('sv-panel-hidden'), slim: document.getElementById('sv-toggle').classList.contains('sv-slim'), text: document.getElementById('sv-toggle').textContent.trim() })); return !/subjectwise|scores/.test(r.hash) && r.hidden && r.slim && r.text.length > 3 && r; }, 6000, 250);
+  await page.shot(path.join(EVID, 'mode-slim.png'));
+  const bad = slim.v ? null : await page.run(() => ({ hash: location.hash, hidden: document.getElementById('sv-panel').classList.contains('sv-panel-hidden'), slim: document.getElementById('sv-toggle').classList.contains('sv-slim') }));
+  // open it once to see that it shows only the one-line verdict
+  let only = true;
+  if (slim.v) { await page.run(() => document.getElementById('sv-toggle').click()); await sleep(600); const t = await panelText(); only = /Reading: nothing on this page/.test(t) && !/IA marks|Attendance:|Recent changes|present of/.test(t); await page.run(() => document.getElementById('sv-toggle').click()); }
+  await goHash(SUBJECTWISE); await openPanel();
+  return { ok: !!slim.v && only, why: slim.v ? (only ? '' : 'the open panel showed more than the verdict') : 'slim tab not shown: ' + JSON.stringify(bad) };
+});
+
+await check('A7c', 'CIA semester dropdown: the panel follows within 3 s', async () => {
+  await page.run((h) => { location.hash = h; }, '#/assessment-angular/assessment/student/scores/overall'); await sleep(3500);
+  const opts = await page.run(() => { const s = Array.from(document.querySelectorAll('select')).find((x) => !x.closest('app-subject-wise-attendance')); return s ? { cur: s.value, all: Array.from(s.options).map((o) => ({ v: o.value, t: o.textContent.trim() })) } : null; });
+  if (!opts || opts.all.length < 2) return { ok: false, why: 'NOT TESTED: the semester dropdown has fewer than 2 options' };
+  const other = opts.all.find((o) => o.v !== opts.cur);
+  const t0 = Date.now();
+  await page.run((v) => { const s = Array.from(document.querySelectorAll('select')).find((x) => !x.closest('app-subject-wise-attendance')); s.value = v; s.dispatchEvent(new Event('change', { bubbles: true })); }, other.v);
+  const follow = await until(async () => (await hdr()) === `Reading: CIA Overall · ${other.t}` && same(await ciaFromPage(), await ciaFromPanel()), 3000, 150);
+  const ms = Date.now() - t0;
+  await page.run((v) => { const s = Array.from(document.querySelectorAll('select')).find((x) => !x.closest('app-subject-wise-attendance')); s.value = v; s.dispatchEvent(new Event('change', { bubbles: true })); }, opts.cur); await sleep(2500);
+  await goHash(SUBJECTWISE);
+  return { ok: !!follow.v, note: `followed in ${ms} ms`, why: follow.v ? '' : `header="${await hdr()}" expected semester="${other.t}"` };
 });
 await check('A8', 'own account: never a "Different student detected" prompt; guard stored as a hash', async () => {
   const st = await getStore(); const g = st.svyasaGuard;
