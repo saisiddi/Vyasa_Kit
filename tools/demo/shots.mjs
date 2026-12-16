@@ -40,13 +40,14 @@ p.sub{font-size:24px;line-height:1.5;color:#a3a3ab;margin-top:20px}
 .shot{position:absolute;border-radius:12px;overflow:hidden;border:1px solid #2c2c32}
 .shot img{display:block}
 .tag{position:absolute;left:80px;bottom:36px;border:1px solid #2c2c32;color:#a3a3ab;font-size:16px;padding:4px 16px;border-radius:16px}
-.foot{position:absolute;right:80px;bottom:40px;font-size:16px;color:#8a8a91}
+.foot{position:absolute;left:80px;bottom:84px;font-size:16px;color:#8a8a91}
+body.top .tag{left:auto;right:80px;top:52px;bottom:auto}body.top .foot{left:auto;right:80px;top:92px;bottom:auto}
 `;
-const page = (inner) => `<!DOCTYPE html><html><head><meta charset="utf-8"><style>${CSS}</style></head><body><div class="brand">${logo}<span>Vyasa Kit</span></div>${inner}
+const page = (inner, cls = '') => `<!DOCTYPE html><html><head><meta charset="utf-8"><style>${CSS}</style></head><body class="${cls}"><div class="brand">${logo}<span>Vyasa Kit</span></div>${inner}
 <div class="tag">Sample data</div><div class="foot">Vyasa Kit (Unofficial) · not affiliated with S-VYASA</div></body></html>`;
 const imgBox = (p, x, y) => `<div class="shot" style="left:${x}px;top:${y}px;width:${p.w}px;height:${p.h}px"><img src="${b64(p.img)}" width="${p.w}" height="${p.h}"></div>`;
 const side = (title, sub, p) => page(`<div style="position:absolute;left:80px;top:200px;width:560px"><div class="bar"></div><h1>${title}</h1><p class="sub">${sub}</p></div>${imgBox(p, 760, Math.max(24, Math.round((800 - p.h) / 2)))}`);
-const two = (title, sub, ps) => page(`<div style="position:absolute;left:80px;top:120px;width:1120px"><div class="bar" style="margin-bottom:16px"></div><h1 style="font-size:48px">${title}</h1><p class="sub" style="font-size:22px;margin-top:12px">${sub}</p></div>${imgBox(ps[0], 80, 330)}${imgBox(ps[1], 520, 330)}`);
+const two = (title, sub, ps) => page(`<div style="position:absolute;left:80px;top:120px;width:1120px"><div class="bar" style="margin-bottom:16px"></div><h1 style="font-size:48px">${title}</h1><p class="sub" style="font-size:22px;margin-top:12px">${sub}</p></div>${imgBox(ps[0], 80, 290)}${imgBox(ps[1], 520, 290)}`, 'top');
 
 async function compose(n, html) {
   await b.viewport(1280, 800, 1);
@@ -63,14 +64,14 @@ const pick = (id, v) => b.eval(`(()=>{const s=document.getElementById('${id}');s
 
 try {
   // 1: the verdict and the subjects worst first (two crops of the same panel; the second is the panel scrolled to the rows)
-  await fresh(520);
+  await fresh(480);
   const s1a = await panelShot('s1a');
   await scrollPanel(`p.querySelector('.sv-section-hdr').offsetTop - 64`); await b.sleep(300);
   const s1b = await panelShot('s1b');
   await compose(1, two('Know before you skip', 'How many subjects are below 75%, and what each one needs, worst first.', [s1a, s1b]));
 
   // 2: one subject open: the next-class effect and the planner
-  await fresh(700);
+  await fresh(640);
   await b.eval(`(()=>{const p=document.getElementById('sv-panel');const r=[...p.querySelectorAll('.sv-row')].find(x=>x.dataset.k==='DT');p.scrollTop=r.offsetTop-260;})()`); await b.sleep(300);
   const pos = await b.eval(`(()=>{const r=[...document.querySelectorAll('#sv-panel .sv-row')].find(x=>x.dataset.k==='DT');const q=r.querySelector('.sv-row-btn').getBoundingClientRect();return {x:q.x+q.width/2,y:q.y+q.height/2}})()`);
   await b.click(pos.x, pos.y); await b.sleep(400);
@@ -84,7 +85,7 @@ try {
   await compose(2, side('Plan before you decide', 'Open a subject, pick a number of classes, and see where attending or skipping them would leave you.', s2));
 
   // 3: the calendar fills itself (auto-read opens the day cells while you are idle)
-  await fresh(760);
+  await fresh(660);
   await pick('course', 'AM'); await b.sleep(900); await pick('mode', 'calendar'); await b.sleep(11000);
   await scrollPanel('0'); await b.mouse('mouseMoved', 300, 700);
   const s3 = await panelShot('s3');

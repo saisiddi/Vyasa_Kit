@@ -29,7 +29,7 @@ function render(data, view) {
     return;
   }
   const rows = svCaptureRows(content);
-  content.innerHTML = svReportHTML(subs, { animate: !rendered });
+  content.innerHTML = svAllMode(subs, { animate: !rendered }); // the same view as the in-page panel
   rendered = true;
   svApplyWidths(content);
   svRestoreRows(content, rows);

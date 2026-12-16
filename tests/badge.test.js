@@ -67,4 +67,9 @@ t('release: the CHANGELOG top entry equals the manifest version', () => {
   const v = JSON.parse(read('manifest.json')).version, top = /^## (\d+\.\d+\.\d+)/m.exec(read('CHANGELOG.md'));
   if (!top || top[1] !== v) throw new Error(`manifest ${v} vs CHANGELOG ${top && top[1]}`);
 });
+t('popup: renders with the panel view (svAllMode) and loads modes.js after shared.js', () => {
+  const h = read('popup.html'), j = read('popup.js');
+  if (!/shared\.js[\s\S]*detect-view\.js[\s\S]*ledger\.js[\s\S]*scores\.js[\s\S]*modes\.js[\s\S]*popup\.js/.test(h)) throw new Error('popup.html must load the files modes.js uses (svPctDown, svPad ...) in order');
+  if (!j.includes('svAllMode(subs') || j.includes('svReportHTML(')) throw new Error('popup.js still renders the old report');
+});
 console.log(`${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
