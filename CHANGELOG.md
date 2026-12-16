@@ -7,6 +7,7 @@ New
 - CIA Overall and University Exam views. IA-1 / IA-2 as printed ("22.0 /30"), the IA total checked against (IA-1 + IA-2) / 60 × 20, "not published" only for a real dash. University Exam cells are mapped by header position; a row that cannot be mapped says "Couldn't read this row. Check the portal".
 - Attendance Book: a read history, change banners, and a salted-hash guard that asks "Different student detected. Start a new record?" when another student logs in on the same browser.
 - Toolbar badge: "?" grey (no data or older than 3 days), red count below 75%, amber "!" (one miss would drop a subject below 75%), green "+N" skippable classes; four-line tooltip; ring icon whose arc follows the state. Staleness is re-checked when the popup opens and when a portal page loads (no timers, no new permissions).
+- The toolbar popup shows the same view as the panel.
 - New ring logo and icons. No S-VYASA marks.
 Changed
 - Dark theme only. No gradients, glow or shadows; colour means status only.

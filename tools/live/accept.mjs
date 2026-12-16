@@ -262,7 +262,8 @@ await check('A4c', 'Auto-read OFF: the extension clicks nothing', async () => {
   const code = A4course.v.split('|')[0].trim().toUpperCase();
   await setAuto(true); await clearDays(code); await reloadFresh();
   // the panel redraws itself while a calendar run is in progress, which can swallow a click: click until the box shows the wanted state
-  const tick = async (wantChecked) => { for (let k = 0; k < 4; k++) { const box = await page.run(() => { const e = document.getElementById('sv-autocal'); e.scrollIntoView({ block: 'center' }); const q = e.getBoundingClientRect(); return { x: q.x + q.width / 2, y: q.y + q.height / 2, on: e.checked }; }); if (box.on === wantChecked) break; await page.click(box.x, box.y); await sleep(700); } };
+  const trace = [];
+  const tick = async (wantChecked) => { for (let k = 0; k < 4; k++) { const box = await page.run(() => { const e = document.getElementById('sv-autocal'); e.scrollIntoView({ block: 'center' }); const q = e.getBoundingClientRect(); return { x: q.x + q.width / 2, y: q.y + q.height / 2, on: e.checked }; }); trace.push(`want=${wantChecked} on=${box.on} at=${Math.round(box.x)},${Math.round(box.y)}`); if (box.on === wantChecked) break; await page.click(box.x, box.y); await sleep(700); } };
   await tick(false);                                      // OFF
   const saved = (await getStore()).svyasaSettings?.autoCalendar === false;
   await clickLog();
@@ -275,7 +276,7 @@ await check('A4c', 'Auto-read OFF: the extension clicks nothing', async () => {
   const back = (await getStore()).svyasaSettings?.autoCalendar !== false;
   await toAll();
   const ok = saved && clicks === 0 && note && back;
-  return { ok, why: ok ? '' : `settingSaved=${saved} scriptClicks=${clicks} noteShown=${note} restoredOn=${back}` };
+  return { ok, why: ok ? '' : `trace=[${trace.join('; ')}] stored=${JSON.stringify((await getStore()).svyasaSettings)} settingSaved=${saved} scriptClicks=${clicks} noteShown=${note} restoredOn=${back}` };
 });
 
 // ── A5 ──────────────────────────────────────────────────────────────

@@ -7,7 +7,7 @@
    Status text colours are the AA-checked variants of the spec colours (see --sv-*-t).
    ================================================================ */
 
-.sv-root, #sv-panel {
+.sv-root, #sv-panel, #sv-toggle {
   --sv-bg: #121214;
   --sv-surface: #1a1a1e;
   --sv-surface-2: #222227;
