@@ -15,9 +15,10 @@ function svReadTables(doc) {
 }
 
 // Cells come as "22", "22.0", "22.0 /30", "22/30", "13.33". Only "-" or empty means "not published"; anything else that is not a number stays text.
-const svNum = (x) => { const m = /^(-?\d+(?:\.\d+)?)(?:\/\d+(?:\.\d+)?)?$/.exec(String(x).replace(/[\s,]/g, '')); return m ? Number(m[1]) : null; };
+const svDec = (x) => String(x).replace(/\s+/g, '').replace(/(\d),(\d)/g, '$1.$2'); // "13,33" is 13.33 (marks never reach 1,000)
+const svNum = (x) => { const m = /^(-?\d+(?:\.\d+)?)(?:\/\d+(?:\.\d+)?)?$/.exec(svDec(x)); return m ? Number(m[1]) : null; };
 const svIsDash = (x) => /^[-\u2013\u2014]*$/.test(String(x).replace(/\s+/g, ''));
-const svShown = (x) => { const m = /^(-?\d+(?:\.\d+)?)\s*(?:\/\s*\d+(?:\.\d+)?)?$/.exec(String(x).replace(/,/g, '').trim()); return m ? m[1] : null; }; // the number exactly as printed
+const svShown = (x) => { const m = /^(-?\d+(?:\.\d+)?)(?:\/\d+(?:\.\d+)?)?$/.exec(svDec(x)); return m ? m[1] : null; }; // the number exactly as printed
 const svHead = (heads, re) => heads.findIndex((h) => re.test(h));
 
 /** IA total out of 20 from IA-1 and IA-2 (each out of 30): (IA1 + IA2) / 60 * 20. Both needed. */
@@ -89,6 +90,6 @@ function svParseUniExam(tables) {
     } else if (/^current semester performance/.test(h[0] || '')) current = svParsePerf(t);
     else if (/^progressive performance/.test(h[0] || '')) progressive = svParsePerf(t);
   }
-  const published = (p, key) => !!(p && p.complete && Number.isFinite(p.values[key]));
+  const published = (p, key) => !!(p && p.complete && Number.isFinite(p.values[key]) && p.values[key] >= 0 && p.values[key] <= 10); // a grade average outside 0-10 is not a grade average
   return { courses, current, progressive, sgpaPublished: published(current, 'sgpa'), cgpaPublished: published(progressive, 'cgpa') };
 }
