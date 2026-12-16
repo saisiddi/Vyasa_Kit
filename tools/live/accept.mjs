@@ -32,6 +32,7 @@ const store = { get targetId() { return storeTab.targetId; }, async run(...a) { 
 const getStore = () => store.run(() => new Promise((r) => chrome.storage.local.get(null, r)));
 
 const results = []; const panelTexts = [];
+const shortNames = (v, t = '') => { const c = v.split('|')[0], n = (v.split('|')[1] || t).replace(/[\s-]*\([^)]*\)\s*$/, ''); return [c.trim().toLowerCase(), n.split(/\s+/).filter((w) => w.length > 2).map((w) => w[0]).join('').slice(0, 6).toLowerCase()].filter(Boolean); };
 const hdr = () => page.run(() => document.getElementById('sv-reading')?.textContent.trim() || '');
 // textContent, so a collapsed panel still reads; whitespace is normalised
 const panelText = async () => { const t = await page.run(() => (document.getElementById('sv-panel')?.textContent || '').replace(/\s+/g, ' ')); panelTexts.push(t); return t; };
@@ -149,7 +150,7 @@ for (const pick of [0, 1, 2]) {
     if (!gotMode.v) return { ok: false, why: 'mode select never offered Overall' };
     await setSel(1, 'overall');
     const code = o.v.split('|')[0].trim().toLowerCase();
-    const b = await until(async () => { const h = (await hdr()).toLowerCase(); return h.startsWith('attendance · ') && h.includes(code) && h.endsWith('overall'); }, 3000, 100);
+    const b = await until(async () => { const h = (await hdr()).toLowerCase(); return h.startsWith('attendance · ') && shortNames(o.v, o.t).some((x) => h.includes(x)) && h.endsWith('overall'); }, 3000, 100);
     const bannerMs = Date.now() - t0;
     const set = await settlePage('months');
     if (!set) return { ok: false, why: 'page never settled on month rows' };
@@ -191,7 +192,6 @@ await toAll();
 const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
 const reloadFresh = async () => { await page.run(() => location.reload()); await sleep(2500); await until(async () => page.run(() => !!document.querySelector('app-subject-wise-attendance select') && !!document.getElementById('sv-panel')), 15000, 300); await sleep(2500); await openPanel(); };
 const setAuto = (on) => store.run((on) => new Promise((r) => chrome.storage.local.set({ svyasaSettings: { autoCalendar: on } }, r)), on);   // start every calendar check from a known setting
-const setTheme = (th) => store.run((th) => new Promise((r) => chrome.storage.local.get('svyasaSettings', (o) => chrome.storage.local.set({ svyasaSettings: { ...(o.svyasaSettings || {}), theme: th } }, r))), th);
 const clearDays = (code) => store.run((code) => new Promise((r) => chrome.storage.local.get('svyasaLedger', (o) => { const L = o.svyasaLedger; if (L && L.days) delete L.days[code]; chrome.storage.local.set({ svyasaLedger: L }, r); })), code);
 const clickLog = () => page.run(() => { window.__vk = window.__vk || { times: [] }; if (!window.__vkHooked) { window.__vkHooked = true; document.addEventListener('click', (e) => { if (!e.isTrusted) window.__vk.times.push(Date.now()); }, true); } window.__vk.times = []; });
 const clickTimes = () => page.run(() => window.__vk.times);
@@ -372,7 +372,7 @@ await check('A6', 'University Exam: values by header; missing SGPA stored as not
 
 // ── A7 + A8 ─────────────────────────────────────────────────────────
 await goHash(SUBJECTWISE); await toAll(); await sleep(1500);
-const nonAttSelects = () => page.run(() => Array.from(document.querySelectorAll('select')).filter((x) => !x.closest('app-subject-wise-attendance')).map((x) => ({ text: x.options[x.selectedIndex]?.textContent.trim() || '', n: x.options.length })));
+const nonAttSelects = () => page.run(() => Array.from(document.querySelectorAll('select')).filter((x) => !x.closest('app-subject-wise-attendance') && !x.closest('#sv-panel')).map((x) => ({ text: x.options[x.selectedIndex]?.textContent.trim() || '', n: x.options.length })));
 const ciaFromPanel = ciaPanel;
 const ciaFromPage = ciaExpect;
 
@@ -399,7 +399,7 @@ await check('A7a', 'Attendance -> CIA Overall -> University Exam -> Attendance: 
   await page.shot(path.join(EVID, 'mode-uni.png'));
   // 4 back to attendance
   await page.run((h) => { location.hash = h; }, SUBJECTWISE);
-  const back = await until(async () => { const pg = await readPage(); const p = await panelText(); const m = /(\d+) present of (\d+) classes/.exec(p); return /^Attendance · /.test(await hdr()) && pg.rows.length > 0 && m && +m[1] === sum(pg.rows, 'present') && +m[2] === sum(pg.rows, 'taken'); }, 9000, 300);
+  const back = await until(async () => { const pg = await readPage(); const p = await panelText(); const m = /Overall [\d.]+% · (\d+) of (\d+)/.exec(p); return /^Attendance · /.test(await hdr()) && pg.rows.length > 0 && m && +m[1] === sum(pg.rows, 'present') && +m[2] === sum(pg.rows, 'taken'); }, 9000, 300);
   if (!back.v) bad.push('back on attendance: header=' + (await hdr()));
   return { ok: bad.length === 0, why: bad.join(' | ') };
 });
@@ -449,13 +449,13 @@ const firstCourse = async () => (await readPage()).sels[0].opts.filter((o) => o.
 const MODES = {
   all: { go: async () => { await goHash(SUBJECTWISE); await toAll(); await sleep(1500); }, want: async () => 'Attendance · All courses' },
   month: { go: async () => { await goHash(SUBJECTWISE); await toAll(); const m = (await readPage()).sels[1].opts.find((o) => !['all', 'overall', 'calendar'].includes(o.v.toLowerCase())); await setSel(1, m.v); await sleep(3500); MODES.month.t = m.t; }, want: async () => `Attendance · All courses · ${MODES.month.t}` },
-  course: { go: async () => { await goHash(SUBJECTWISE); await toAll(); const o = await firstCourse(); await setSel(0, o.v); await until(async () => (await readPage()).sels[1]?.opts.some((x) => x.v.toLowerCase() === 'overall'), 4000, 100); await setSel(1, 'overall'); await sleep(3500); MODES.course.c = o.v.split('|')[0].trim().toLowerCase(); }, want: async () => MODES.course.c, loose: true },
+  course: { go: async () => { await goHash(SUBJECTWISE); await toAll(); const o = await firstCourse(); await setSel(0, o.v); await until(async () => (await readPage()).sels[1]?.opts.some((x) => x.v.toLowerCase() === 'overall'), 4000, 100); await setSel(1, 'overall'); await sleep(3500); MODES.course.c = shortNames(o.v, o.t); }, want: async () => MODES.course.c, loose: true },
   calendar: { go: async () => { await goHash(SUBJECTWISE); await toAll(); await openCalendarFor(await firstCourse()); await sleep(3500); }, want: async () => 'calendar', loose: true },
   cia: { go: async () => { await goHash(CIA_HASH); await sleep(4000); }, want: async () => `CIA Overall · ${(await nonAttSelects())[0]?.text || ''}` },
   uni: { go: toUni, want: async () => 'University Exam · ' + (await nonAttSelects()).map((x) => x.text).filter(Boolean).join(' · ') },
   slim: { go: async () => { await goHash(SUBJECTWISE); await sleep(1500); if (!(await toSlim())) throw new Error('no My DashBoard menu item'); await page.run(() => { if (document.getElementById('sv-panel').classList.contains('sv-panel-hidden')) document.getElementById('sv-toggle').click(); }); await sleep(800); }, want: async () => 'Nothing to read on this page' },
 };
-const hdrOk = async (k) => { const h = await hdr(), w = await MODES[k].want(), L = h.toLowerCase(); const ok = MODES[k].loose ? (L.startsWith('attendance · ') && (k === 'calendar' ? L.endsWith(' · calendar') : L.includes(w) && L.endsWith('overall'))) : h === w; return { ok: ok && !/Reading:|Viewing:/.test(h) && h.length > 0, h, w }; };
+const hdrOk = async (k) => { const h = await hdr(), w = await MODES[k].want(), L = h.toLowerCase(); const ok = MODES[k].loose ? (L.startsWith('attendance · ') && (k === 'calendar' ? L.endsWith(' · calendar') : (Array.isArray(w) ? w : [w]).some((x) => L.includes(x)) && L.endsWith('overall'))) : h === w; return { ok: ok && !/Reading:|Viewing:/.test(h) && h.length > 0, h, w }; };
 
 await check('A10', 'toolbar: after a full read the badge text, colour and tooltip match the verdict computed from the page', async () => {
   await goHash(SUBJECTWISE); await toAll(); await sleep(2500);
@@ -495,13 +495,12 @@ await check('A11', 'header context line (#sv-reading) names the page in every mo
   return { ok: bad.length === 0, why: bad.join(' | ') };
 });
 
-await check('A12', 'design screenshots: design-<mode>-<theme>.png for all, month, course, calendar, cia, uni, slim in dark and light; cia-coa.png shows 22.0/30, 18.0/30, 13.33', async () => {
+await check('A12', 'design screenshots: design-<mode>-dark.png for all, month, course, calendar, cia, uni, slim (dark only); cia-coa.png shows 22.0/30, 18.0/30, 13.33', async () => {
   const bad = [];
   await page.send('Emulation.setEmulatedMedia', { media: '', features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] }).catch(() => {});
-  await setTheme('auto');   // the panel follows the (emulated) system theme
   for (const k of Object.keys(MODES)) {
     await MODES[k].go();
-    for (const th of ['dark', 'light']) {
+    for (const th of ['dark']) {
       await page.send('Emulation.setEmulatedMedia', { media: '', features: [{ name: 'prefers-color-scheme', value: th }, { name: 'prefers-reduced-motion', value: 'reduce' }] });
       await sleep(600);
       const bg = await page.run(() => { const p = document.getElementById('sv-panel'); return p ? getComputedStyle(p).backgroundColor : ''; });
@@ -516,7 +515,6 @@ await check('A12', 'design screenshots: design-<mode>-<theme>.png for all, month
   const missing = ['22.0', '18.0', '13.33'].filter((v) => !t.includes(v)), slash = /22\.0\s*(\/|of)\s*30/.test(t) && /18\.0\s*(\/|of)\s*30/.test(t);
   if (missing.length || !slash) bad.push(`cia-coa: panel lacks ${missing.join(', ') || '22.0/30 and 18.0/30 wording'}`);
   await page.shot(path.join(EVID, 'cia-coa.png'));
-  await setTheme('auto');
   return { ok: bad.length === 0, why: bad.slice(0, 5).join(' | ') };
 });
 

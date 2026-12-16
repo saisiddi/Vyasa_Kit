@@ -35,7 +35,6 @@ let lastRoute = '';
 let openBeforeSlim = null; // panel open/closed state to come back to after a page the panel does not read
 let autoCalendar = true; // setting "Auto-read calendar days" (stored as svyasaSettings.autoCalendar)
 const calUI = { running: false, done: 0, total: 0, note: '', sel: null, today: null };
-let uiTheme = 'auto'; // setting: 'auto' follows the system, or 'dark' / 'light'
 let lastModeKey = '';
 let announceEl = null; // one live region that outlives re-renders
 const bootAt = Date.now();
@@ -534,7 +533,6 @@ function footerHTML() {
   return `<footer class="sv-footer">
       <label class="sv-check"><input type="checkbox" id="sv-autocal"${autoCalendar ? ' checked' : ''}> <span>Auto-read calendar days</span></label>
       <p class="sv-hint">Opens each day on Calendar View to read Present or Absent. Stops when you click or press a key.</p>
-      <label class="sv-theme"><span>Theme</span><select id="sv-theme"><option value="auto"${uiTheme === 'auto' ? ' selected' : ''}>Match system</option><option value="dark"${uiTheme === 'dark' ? ' selected' : ''}>Dark</option><option value="light"${uiTheme === 'light' ? ' selected' : ''}>Light</option></select></label>
       <p class="sv-foot-line">Unofficial · not affiliated with S-VYASA</p>
       <p class="sv-foot-line">${svEsc(svVersion())} · by Kalmadi Saisiddi · <button class="sv-linkbtn" id="sv-clear" type="button"></button></p>
       ${detailsHTML()}
@@ -593,10 +591,7 @@ function setNote(text) {
   }, 4000);
 }
 
-function saveSettings() { safeStorageSet({ svyasaSettings: { autoCalendar, theme: uiTheme } }); }
-function applyTheme() {
-  for (const el of [panelEl, toggleEl]) if (el) { if (uiTheme === 'auto') el.removeAttribute('data-theme'); else el.setAttribute('data-theme', uiTheme); }
-}
+function saveSettings() { safeStorageSet({ svyasaSettings: { autoCalendar } }); }
 
 function renderPanel() {
   if (!panelEl) return;
@@ -639,7 +634,6 @@ function renderPanel() {
       : 'Re-read: unchanged on this page. Reload the page to fetch the latest from the portal.');
   });
   document.getElementById('sv-cal-stop')?.addEventListener('click', () => { calAbort = true; });
-  document.getElementById('sv-theme')?.addEventListener('change', (e) => { uiTheme = e.target.value; applyTheme(); saveSettings(); renderPanel(); });
   document.getElementById('sv-autocal')?.addEventListener('change', (e) => {
     autoCalendar = e.target.checked;
     saveSettings();
@@ -718,7 +712,6 @@ function createPanel() {
 
   svBind(panelEl);
   document.body.append(panelEl, toggleEl, announceEl);
-  applyTheme();
   applyOpenState();
   renderPanel();
 }
@@ -728,7 +721,6 @@ function init() {
   if (document.getElementById('sv-panel')) return; // never mount twice
   safeStorageGet(['svyasaAttendance', SV_LEDGER_KEY, 'svyasaSettings'], (result) => {
     autoCalendar = !(result.svyasaSettings && result.svyasaSettings.autoCalendar === false);
-    uiTheme = ['dark', 'light'].includes(result.svyasaSettings && result.svyasaSettings.theme) ? result.svyasaSettings.theme : 'auto';
     const cached = result.svyasaAttendance;
     if (cached && svSanitize(cached.subjects).length) attendanceData = cached;
     ledgerData = svLedgerSane(result[SV_LEDGER_KEY]);
