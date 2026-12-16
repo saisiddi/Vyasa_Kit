@@ -55,7 +55,8 @@ function svSanitize(input) {
       const total = Math.round(Number(s.total));
       const present = Math.round(Number(s.present));
       if (!name || !Number.isFinite(present) || !Number.isFinite(total) || total <= 0 || present < 0) return null;
-      return { name, code, present: Math.min(present, total), total };
+      const w = Math.round(Number(s.weight)); // classes one period counts for (lab / double period), only if the data says so
+      return { name, code, present: Math.min(present, total), total, ...(w >= 2 && w <= 4 ? { weight: w } : {}) };
     })
     .filter(Boolean);
 }
@@ -90,6 +91,25 @@ function svImpact(present, total) {
   const r = (x) => Math.round(x * 1000) / 10; // one decimal, in points
   return { attend: r((present + 1) / (total + 1) - now), miss: r(present / (total + 1) - now) };
 }
+/**
+ * Effect of the next period on one subject. w = classes the period counts for (1 unless the data says otherwise).
+ * attend: (a+w)/(t+w) - a/t, miss: a/(t+w) - a/t, both in percentage points rounded to 1 decimal, never -0.
+ * attendTo / missTo: the resulting percentage, cut (never rounded up) like every other percentage shown.
+ * dropsBelow: meets the threshold now, but missing the next period would put it below (integers: 100a < M(t+w)).
+ */
+function svNext(a, t, w = 1) {
+  if (!(t > 0)) return { none: true };
+  const wt = w >= 1 ? Math.round(w) : 1;
+  const r = (x) => { const v = Math.round(x * 10) / 10; return v === 0 ? 0 : v; };
+  const cut = (p, q) => Math.floor((p * 1000) / q) / 10;
+  return {
+    none: false, w: wt,
+    attend: r(((a + wt) / (t + wt) - a / t) * 100), attendTo: cut(a + wt, t + wt),
+    miss: r((a / (t + wt) - a / t) * 100), missTo: cut(a, t + wt),
+    dropsBelow: 100 * a >= MIN_PERCENT * t && 100 * a < MIN_PERCENT * (t + wt),
+  };
+}
+
 const svPts = (n) => (Math.abs(n) < 0.05 ? '0%' : `${n > 0 ? '+' : '\u2212'}${Math.abs(n).toFixed(1)}%`);
 
 function svAbbr(sub) {

@@ -118,6 +118,18 @@ await check('A1b', 'All Courses bars: every bar % and need/skip number, the tile
   return { ok, why: ok ? '' : `rows=${exp.length}/${got.rows.length} valuesEqual=${same2} worstFirst=${sorted} barWidths=${widths} tileCounts=${counts} headline=${head} marker=${got.marker} overallBadgeGone=${!got.badge}` };
 });
 
+await check('A1c', 'Attend next / Miss next per subject equal values computed from the page table; the warning is on exactly the subjects that would drop below 75%', async () => {
+  await toAll(); await sleep(800);
+  const pg = (await settlePage('subjects'))?.pg || { rows: [] };
+  const f = (x) => { const v = Math.round(x * 10) / 10; return v === 0 ? 0 : v; }, sg = (n) => (n === 0 ? '0.0%' : (n > 0 ? '+' : '−') + Math.abs(n).toFixed(1) + '%'), cut = (p, q) => (Math.floor((p * 1000) / q) / 10).toFixed(1) + '%';
+  const exp = pg.rows.map((r) => `Attend next → ${cut(r.present + 1, r.taken + 1)} (${sg(f(((r.present + 1) / (r.taken + 1) - r.present / r.taken) * 100))}) | Miss next → ${cut(r.present, r.taken + 1)} (${sg(f((r.present / (r.taken + 1) - r.present / r.taken) * 100))})` + (100 * r.present >= 75 * r.taken && 100 * r.present < 75 * (r.taken + 1) ? ' | WARN' : '')).sort();
+  await until(async () => (await page.run(() => document.querySelectorAll('#sv-panel .sv-arow .sv-next').length)) === exp.length, 4000, 200);
+  const got = (await page.run(() => Array.from(document.querySelectorAll('#sv-panel .sv-arow')).map((li) => { const n = li.querySelector('.sv-next'); return n ? Array.from(n.querySelectorAll('.sv-nx')).map((x) => x.textContent.replace(/\s+/g, ' ').trim()).join(' | ') + (n.querySelector('.sv-nx-warn') ? ' | WARN' : '') : 'none'; }))).sort();
+  const ok = exp.length > 0 && JSON.stringify(exp) === JSON.stringify(got);
+  await page.shot(path.join(EVID, 'mode-all-courses-next.png'));
+  return { ok, why: ok ? '' : `rows=${exp.length}/${got.length} equal=${JSON.stringify(exp) === JSON.stringify(got)}` };
+});
+
 // ── A2 ──────────────────────────────────────────────────────────────
 for (const pick of [0, 1, 2]) {
   const id = `A2-${pick + 1}`;

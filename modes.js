@@ -163,14 +163,19 @@ function svAllRow(sub, i) {
   const right = st.margin < 0 ? `<span class="sv-amargin sv-need">−${-st.margin} need</span>`
     : st.margin > 0 ? `<span class="sv-amargin sv-skip">+${st.margin} skip</span>` : '<span class="sv-amargin sv-spare">0 spare</span>';
   const said = st.margin < 0 ? `needs ${-st.margin} more ${svPlural(-st.margin, 'class', 'classes')}` : st.margin > 0 ? `can skip ${st.margin} ${svPlural(st.margin, 'class', 'classes')}` : 'has none to spare';
+  const nx = svNext(sub.present, sub.total, sub.weight || 1);
+  const pts = (n) => (n === 0 ? '0.0%' : `${n > 0 ? '+' : '\u2212'}${Math.abs(n).toFixed(1)}%`);
+  const next = nx.none ? '<p class="sv-next-none">No classes yet</p>'
+    : `<p class="sv-next"><span class="sv-nx sv-nx-up"><b>Attend next</b> → ${nx.attendTo.toFixed(1)}% <strong>(${pts(nx.attend)})</strong></span><span class="sv-nx sv-nx-down"><b>Miss next</b> → ${nx.missTo.toFixed(1)}% <strong>(${pts(nx.miss)})</strong></span>${nx.dropsBelow ? `<span class="sv-nx-warn">${svIcon('triangle', 14)}Missing the next ${nx.w > 1 ? 'period' : 'class'} drops it below ${MIN_PERCENT}%</span>` : ''}</p>`;
   const id = `sv-plan-${i}`;
-  return `<li class="sv-row sv-arow sv-tone-${tone}" data-p="${sub.present}" data-t="${sub.total}" data-n="1" data-i="${i}" data-k="${svEsc(sub.code || sub.name)}">
+  return `<li class="sv-row sv-arow${nx.dropsBelow ? ' sv-warnrow' : ''} sv-tone-${tone}" data-p="${sub.present}" data-t="${sub.total}" data-n="1" data-i="${i}" data-k="${svEsc(sub.code || sub.name)}">
     <button class="sv-row-btn" type="button" aria-expanded="false" aria-controls="${id}" aria-label="${svEsc(`${sub.name}: ${pct}, ${said}. Tap to plan.`)}">
       <span class="sv-badge">${svEsc(svAbbr(sub))}</span>
       <span class="sv-abar" aria-hidden="true"><span class="sv-abar-fill" data-w="${w}"></span><span class="sv-bar-target"></span><span class="sv-abar-pct">${pct}</span></span>
       ${right}
       <span class="sv-chev">${svIcon('down', 16)}</span>
     </button>
+    ${next}
     <div class="sv-plan" id="${id}" hidden>
       <p class="sv-plan-name">${svEsc(sub.name)} · ${sub.present} of ${sub.total} attended</p>
       <div class="sv-stepper" role="group" aria-label="Number of classes">

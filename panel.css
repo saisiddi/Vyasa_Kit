@@ -312,3 +312,12 @@
 .sv-spare { color: var(--sv-edge); }
 .sv-plan-name { font-size: 12px; color: var(--sv-muted); margin-bottom: 8px; }
 .sv-abar-fill { transition: none; }
+
+.sv-next { display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 0 12px 12px; font-size: 12px; line-height: 1.5; color: var(--sv-muted); }
+.sv-next-none { padding: 0 12px 12px; font-size: 12px; color: var(--sv-muted); }
+.sv-nx b { font-weight: 500; color: var(--sv-text); }
+.sv-nx-up strong { color: var(--sv-safe); font-weight: 600; }
+.sv-nx-down strong { color: var(--sv-danger); font-weight: 600; }
+.sv-nx-warn { display: inline-flex; align-items: center; gap: 4px; flex-basis: 100%; color: var(--sv-edge); font-weight: 500; }
+.sv-nx-warn .sv-i { color: var(--sv-edge); }
+.sv-warnrow { border-color: color-mix(in srgb, var(--sv-edge) 60%, var(--sv-border)); }
