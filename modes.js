@@ -4,6 +4,7 @@
 
 const svTone = (taken, present) => (!(taken > 0) ? 'none' : present * 100 < MIN_PERCENT * taken ? 'low' : present * 100 === MIN_PERCENT * taken ? 'edge' : 'ok');
 const SV_TONE_TEXT = { low: 'below 75%', edge: 'exactly 75%', ok: 'above 75%', none: 'no classes yet' };
+const svPts1 = (n) => (n === 0 ? '0.0%' : `${n > 0 ? '+' : '\u2212'}${Math.abs(n).toFixed(1)}%`);
 const svCap = (x) => String(x).replace(/^./, (c) => c.toUpperCase());
 
 /** A bar with a mark at 75%. The width goes through data-w (applied by svApplyWidths), never an inline style. */
@@ -21,13 +22,17 @@ function svShell({ headline, sub = '', visual = '', details = '' }) {
   return `<section class="sv-mode" aria-label="${svEsc(headline)}"><h2 class="sv-headline">${svEsc(headline)}</h2>${sub ? `<p class="sv-subline">${svEsc(sub)}</p>` : ''}${visual}${details}</section>`;
 }
 
-/** "Reading: ..." line for the header: which page the panel is following right now. */
+/**
+ * The header's one context line: the page the panel follows right now, e.g. "Attendance · FDS · Calendar",
+ * "Attendance · All courses", "CIA Overall · Semester 3". ctx.course is "All courses" or a short course code; ctx.mode is
+ * "Overall", "Calendar" or a month name.
+ */
 function svReadingLine(route, ctx = {}) {
   const parts = route === 'cia' ? ['CIA Overall', ctx.semester]
     : route === 'uni' ? ['University Exam', ctx.year, ctx.semester, ctx.session]
-    : route === 'attendance' ? ['My Attendance']
-    : [ctx.page || 'another page'];
-  return 'Reading: ' + parts.filter(Boolean).join(' · ');
+    : route === 'attendance' ? ['Attendance', ctx.course, ctx.course === 'All courses' && ctx.mode === 'Overall' ? null : ctx.mode]
+    : [ctx.page || 'Nothing to read on this page'];
+  return parts.filter(Boolean).join(' · ');
 }
 
 /** One short line for the slim tab and for pages the panel does not read. */
@@ -65,7 +70,13 @@ function svCourseMode(vd, match, fullReadAt) {
     sub = 'Set the dropdowns to All Courses / ALL once, so the extension can read every subject.';
   }
   const rows = (vd && vd.rows) || [];
-  return svShell({ headline, sub, visual: rows.length ? svBars(rows.map((r) => svBarItem(svCap(String(r.label).toLowerCase()), r.present, r.taken)), `${name}, per month`) : '' });
+  let lead = '';
+  if (match && match.kind === 'unique') {
+    const st = svStats(match.sub.present, match.sub.total), nx = svNext(match.sub.present, match.sub.total, match.sub.weight || 1), tone = svTone(match.sub.total, match.sub.present);
+    const big = st.margin < 0 ? `\u2212${-st.margin} <small>${svPlural(-st.margin, 'class', 'classes')} to attend</small>` : st.margin > 0 ? `+${st.margin} <small>${svPlural(st.margin, 'class', 'classes')} you can skip</small>` : '0 <small>classes to spare</small>';
+    lead = `<p class="sv-big sv-tone-${tone}">${big}</p>${nx.none ? '' : `<p class="sv-next sv-next-lead"><span class="sv-nx-label">Next class:</span> <span class="sv-nx sv-nx-up">attend <strong>${svPts1(nx.attend)}</strong></span> · <span class="sv-nx sv-nx-down">miss <strong>${svPts1(nx.miss)}</strong></span></p>`}`;
+  }
+  return svShell({ headline, sub, visual: lead + (rows.length ? svBars(rows.map((r) => svBarItem(svCap(String(r.label).toLowerCase()), r.present, r.taken)), `${name}, per month`) : '') });
 }
 
 /** Course + Calendar View: the month as a grid of days. A dot per class: green Present, red Absent, hollow = not read yet. */
@@ -83,13 +94,17 @@ function svCalendarMode(ledger, course, cal, ui = {}) {
   const read = Object.values(rec).filter((x) => x.s && x.s.length === x.n).length;
   const cells = [];
   for (let i = 0; i < pad; i++) cells.push('<li class="sv-cal-pad" aria-hidden="true"></li>');
+  const short = (d) => `${d} ${month.slice(0, 3)}`;
   for (let d = 1; d <= dim; d++) {
     const x = rec[prefix + svPad(d)];
-    if (!x) { cells.push(`<li class="sv-cal-day sv-cal-none"><span class="sv-cal-n">${d}</span></li>`); continue; }
+    const today = ui.today && ui.today.y === cal.year && ui.today.m === cal.month && ui.today.d === d ? ' sv-cal-today' : '';
+    if (!x) { cells.push(`<li class="sv-cal-day sv-cal-none${today}"><span class="sv-cal-n">${d}</span></li>`); continue; }
     const dots = Array.from({ length: x.n }, (_, i) => `<i class="sv-dot ${x.s && x.s[i] ? (x.s[i] === 'P' ? 'sv-dot-p' : 'sv-dot-a') : 'sv-dot-u'}"></i>`).join('');
     const said = x.s && x.s.length === x.n ? x.s.split('').map((c) => (c === 'P' ? 'present' : 'absent')).join(', ') : 'not read yet';
-    cells.push(`<li class="sv-cal-day" aria-label="${svEsc(`${month} ${d}: ${x.n} ${svPlural(x.n, 'class', 'classes')}, ${said}`)}"><span class="sv-cal-n">${d}</span><span class="sv-dots" aria-hidden="true">${dots}</span></li>`);
+    cells.push(`<li><button type="button" class="sv-cal-day${today}${ui.sel === d ? ' sv-sel' : ''}" data-day="${d}" aria-pressed="${ui.sel === d}" aria-label="${svEsc(`${short(d)}: ${x.n} ${svPlural(x.n, 'class', 'classes')}, ${said}`)}"><span class="sv-cal-n">${d}</span><span class="sv-dots" aria-hidden="true">${dots}</span></button></li>`);
   }
+  const selX = ui.sel ? rec[prefix + svPad(ui.sel)] : null;
+  const dayList = selX ? `<p class="sv-day-list" role="status"><strong>${svEsc(short(ui.sel))}</strong>: ${selX.n} ${svPlural(selX.n, 'class', 'classes')}. ${selX.s && selX.s.length === selX.n ? `${selX.s.split('').map((c) => (c === 'P' ? 'Present' : 'Absent')).join(', ')}. Seen on portal.` : 'Not read yet.'}</p>` : '';
   const wk = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((w) => `<li class="sv-cal-wk" aria-hidden="true">${w}</li>`).join('');
   const sync = ui.running
     ? `<div class="sv-sync" role="status"><span>Reading days… ${ui.done} of ${ui.total}</span> <button class="sv-btn sv-btn-quiet" id="sv-cal-stop" type="button">Stop</button></div>`
@@ -102,7 +117,7 @@ function svCalendarMode(ledger, course, cal, ui = {}) {
     headline,
     sub: withClasses ? `${read} of ${withClasses} days read from the calendar${read ? `, ${absent} ${svPlural(absent, 'absence', 'absences')} so far` : ''}.` : '',
     visual: `${sync}<ol class="sv-cal" aria-label="${svEsc(`${month} ${cal.year}`)}">${wk}${cells.join('')}</ol>
-      <p class="sv-legend" aria-hidden="true"><i class="sv-dot sv-dot-p"></i> Present <i class="sv-dot sv-dot-a"></i> Absent <i class="sv-dot sv-dot-u"></i> Not read yet</p>`,
+      <p class="sv-legend" aria-hidden="true"><span><i class="sv-dot sv-dot-p"></i> Present</span> <span><i class="sv-dot sv-dot-a"></i> Absent</span> <span><i class="sv-dot sv-dot-u"></i> Not read yet</span></p>${dayList}`,
     details: svCourseChangesHTML(ledger, course),
   });
 }
@@ -133,7 +148,7 @@ function svCiaMode(entry) {
   const published = withIa.filter((r) => [r.ia1, r.ia2, r.iaPage, r.ia20].some(Number.isFinite)).length;
   const headline = !rows.length ? 'No internal marks on this page yet.'
     : !withIa.length ? 'No subject on this page has internal assessment.'
-    : published ? `IA marks are published for ${published} of ${withIa.length} ${svPlural(withIa.length, 'subject', 'subjects')}.` : `No IA marks are published yet for ${withIa.length} ${svPlural(withIa.length, 'subject', 'subjects')}.`;
+    : published ? `IA published for ${published} of ${withIa.length} ${svPlural(withIa.length, 'subject', 'subjects')}.` : `IA not published yet for ${withIa.length} ${svPlural(withIa.length, 'subject', 'subjects')}.`;
   const attLine = (r) => {
     if (r.hasAtt === false) return '';
     const att = Number.isFinite(r.att) ? r.att : null;
@@ -178,32 +193,32 @@ function svUniMode(entry) {
 }
 
 // ── My Attendance, All Courses + ALL: the per-subject picture ──────
-/** One subject: short code, a bar on a full 0-100 scale with the 75% line fixed, the % inside it, and "-N need" / "+N skip". Tap to plan (same planner as before). */
+/** Sentence-case a portal course name: "OPERATING SYSTEMS-(BTCS303)" -> "Operating systems". */
+const svNiceName = (n) => svCap(String(n || '').replace(/\s*-?\s*\([^)]*\)\s*$/, '').toLowerCase().trim());
+
+/** One subject: code chip, name, bar on a full 0-100 scale with the 75% line fixed, "-N need" / "+N skip", then one "Next class" line. Tap or Enter expands. */
 function svAllRow(sub, i) {
   const st = svStats(sub.present, sub.total); // st.margin: +n = can skip, -n = must attend (integer arithmetic)
   const tone = svTone(sub.total, sub.present);
   const w = Math.min(100, Math.floor((sub.present * 100) / sub.total));
   const pct = svPctDown(sub.present, sub.total);
-  const right = st.margin < 0 ? `<span class="sv-amargin sv-need">−${-st.margin} need</span>`
+  const right = st.margin < 0 ? `<span class="sv-amargin sv-need">\u2212${-st.margin} need</span>`
     : st.margin > 0 ? `<span class="sv-amargin sv-skip">+${st.margin} skip</span>` : '<span class="sv-amargin sv-spare">0 spare</span>';
-  const said = st.margin < 0 ? `needs ${-st.margin} more ${svPlural(-st.margin, 'class', 'classes')}` : st.margin > 0 ? `can skip ${st.margin} ${svPlural(st.margin, 'class', 'classes')}` : 'has none to spare';
+  const act = st.margin < 0 ? `Attend the next ${-st.margin} ${svPlural(-st.margin, 'class', 'classes')}` : st.margin > 0 ? `You can skip ${st.margin} ${svPlural(st.margin, 'class', 'classes')}` : 'No classes to spare';
   const nx = svNext(sub.present, sub.total, sub.weight || 1);
-  const pts = (n) => (n === 0 ? '0.0%' : `${n > 0 ? '+' : '\u2212'}${Math.abs(n).toFixed(1)}%`);
   const warn = nx.none || !nx.dropsBelow ? '' : `<span class="sv-nx-warn">${svIcon('triangle', 14)}Missing the next ${nx.w > 1 ? 'period' : 'class'} drops it below ${MIN_PERCENT}%</span>`;
   const next = nx.none ? '<p class="sv-next-none">No classes yet</p>'
-    : `<p class="sv-next"><span class="sv-nx-label">Next class:</span> <span class="sv-nx sv-nx-up">attend <strong>${pts(nx.attend)}</strong></span> · <span class="sv-nx sv-nx-down">miss <strong>${pts(nx.miss)}</strong></span>${warn}</p>`;
-  const fullNext = nx.none ? '' : `<p class="sv-next-full"><span class="sv-nx sv-nx-up"><b>Attend next</b> → ${nx.attendTo.toFixed(1)}% <strong>(${pts(nx.attend)})</strong></span><span class="sv-nx sv-nx-down"><b>Miss next</b> → ${nx.missTo.toFixed(1)}% <strong>(${pts(nx.miss)})</strong></span></p>`;
+    : `<p class="sv-next"><span class="sv-nx-label">Next class:</span> <span class="sv-nx sv-nx-up">attend <strong>${svPts1(nx.attend)}</strong></span> · <span class="sv-nx sv-nx-down">miss <strong>${svPts1(nx.miss)}</strong></span>${warn}</p>`;
+  const fullNext = nx.none ? '' : `<p class="sv-next-full"><span class="sv-nx sv-nx-up"><b>Attend next</b> → ${nx.attendTo.toFixed(1)}% <strong>(${svPts1(nx.attend)})</strong></span><span class="sv-nx sv-nx-down"><b>Miss next</b> → ${nx.missTo.toFixed(1)}% <strong>(${svPts1(nx.miss)})</strong></span></p>`;
   const id = `sv-plan-${i}`;
-  return `<li class="sv-row sv-arow${nx.dropsBelow ? ' sv-warnrow' : ''} sv-tone-${tone}" data-p="${sub.present}" data-t="${sub.total}" data-n="1" data-i="${i}" data-k="${svEsc(sub.code || sub.name)}">
-    <button class="sv-row-btn" type="button" aria-expanded="false" aria-controls="${id}" aria-label="${svEsc(`${sub.name}: ${pct}, ${said}. Tap to plan.`)}">
-      <span class="sv-badge">${svEsc(svAbbr(sub))}</span>
+  return `<li class="sv-row sv-arow sv-tone-${tone}${nx.dropsBelow ? ' sv-warnrow' : ''}" data-p="${sub.present}" data-t="${sub.total}" data-n="1" data-i="${i}" data-k="${svEsc(sub.code || sub.name)}">
+    <button class="sv-row-btn" type="button" aria-expanded="false" aria-controls="${id}" aria-label="${svEsc(`${sub.name}: ${pct}. ${act}. Tap to see more.`)}">
+      <span class="sv-arow-top"><span class="sv-badge">${svEsc(svAbbr(sub))}</span><span class="sv-arow-name">${svEsc(svNiceName(sub.name))}</span>${right}<span class="sv-chev">${svIcon('down', 16)}</span></span>
       <span class="sv-abar" aria-hidden="true"><span class="sv-abar-fill" data-w="${w}"></span><span class="sv-bar-target"></span><span class="sv-abar-pct">${pct}</span></span>
-      ${right}
-      <span class="sv-chev">${svIcon('down', 16)}</span>
     </button>
     ${next}
     <div class="sv-plan" id="${id}" hidden>
-      <p class="sv-plan-name">${svEsc(sub.name)} · ${sub.present} of ${sub.total} attended</p>
+      <p class="sv-plan-name">${svEsc(sub.name)}: taken ${sub.total} · present ${sub.present} · absent ${sub.total - sub.present}</p>
       ${fullNext}
       <div class="sv-stepper" role="group" aria-label="Number of classes">
         <button class="sv-step" type="button" data-d="-1" aria-label="Fewer classes">${svIcon('minus', 16)}</button>
@@ -215,7 +230,7 @@ function svAllRow(sub, i) {
   </li>`;
 }
 
-function svAllMode(subs) {
+function svAllMode(subs, opts = {}) {
   const list = svSanitize(subs);
   if (!list.length) return '';
   const rows = list.map((s) => ({ s, st: svStats(s.present, s.total), tone: svTone(s.total, s.present) }));
@@ -224,17 +239,20 @@ function svAllMode(subs) {
   rows.forEach((r) => { n[r.tone] += 1; });
   const M = rows.length, w = rows[0], code = svAbbr(w.s);
   const cls = (k) => svPlural(k, 'class', 'classes');
-  const worst = w.st.margin < 0 ? `Worst: ${code} needs ${-w.st.margin} more ${cls(-w.st.margin)} to reach ${MIN_PERCENT}%.`
-    : w.st.margin > 0 ? `Tightest: ${code} has ${w.st.margin} ${cls(w.st.margin)} to spare.` : `${code} is exactly on ${MIN_PERCENT}% with none to spare.`;
+  const worst = w.st.margin < 0 ? `Attend the next ${-w.st.margin} ${code} ${cls(-w.st.margin)} to get back to ${MIN_PERCENT}%.`
+    : w.st.margin > 0 ? `${code} has the least room: you can skip ${w.st.margin} ${cls(w.st.margin)}.` : `${code} is exactly on ${MIN_PERCENT}%: no classes to spare.`;
   const P = list.reduce((a, s) => a + s.present, 0), T = list.reduce((a, s) => a + s.total, 0);
   const tile = (tone, num, label) => `<li class="sv-count sv-tone-${tone}"><span class="sv-count-n">${num}</span><span class="sv-count-l">${label}</span></li>`;
-  return `<section class="sv-mode sv-allmode" aria-label="Attendance by subject">
+  return `<section class="sv-mode sv-allmode${opts.animate ? ' sv-grow' : ''}" aria-label="Attendance by subject">
     <h2 class="sv-headline">${n.low} of ${M} ${svPlural(M, 'subject', 'subjects')} below ${MIN_PERCENT}%</h2>
     <p class="sv-subline">${svEsc(worst)}</p>
-    <ul class="sv-counts" aria-label="Subjects by status">${tile('low', n.low, `Below ${MIN_PERCENT}%`)}${tile('edge', n.edge, `On the line, exactly ${MIN_PERCENT}%`)}${tile('ok', n.ok, 'Safe')}</ul>
-    <p class="sv-overall">Overall: ${P} present of ${T} classes (${svPctDown(P, T)}). Each subject counts on its own.</p>
-    <div class="sv-section-hdr"><h2 class="sv-section-title">By subject, worst first</h2><span class="sv-hint">Tap a subject to plan</span></div>
+    <ul class="sv-counts" aria-label="Subjects by status">${tile('low', n.low, `Below ${MIN_PERCENT}%`)}${tile('edge', n.edge, 'On the line')}${tile('ok', n.ok, 'Safe')}</ul>
+    <div class="sv-section-hdr"><h2 class="sv-section-title">By subject, worst first</h2><span class="sv-hint">Tap a subject for more</span></div>
     <ul class="sv-rows sv-arows">${rows.map((r, i) => svAllRow(r.s, i)).join('')}</ul>
+    <p class="sv-overall">Overall ${svPctDown(P, T)} · ${P} of ${T}. Each subject counts on its own.</p>
     <p class="sv-rule-note">${svRuleNote()}</p>
   </section>`;
 }
+
+/** Loading: skeleton rows with the same heights as the real ones (no layout jump), never a spinner. */
+const svSkeletonHTML = () => '<div class="sv-skel" aria-hidden="true"><div class="sv-skel-line"></div><div class="sv-skel-line sv-short"></div><div class="sv-skel-row"></div><div class="sv-skel-row"></div><div class="sv-skel-row"></div></div>';

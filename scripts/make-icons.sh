@@ -1,16 +1,9 @@
 #!/usr/bin/env bash
-# Generate icons/icon{16,32,48,128}.png: a "VK" monogram on a solid maroon square (opaque, no alpha).
-# Needs ImageMagick and Liberation Sans Bold (or set FONT). Each size is drawn directly, not scaled down,
-# so the 16px mark stays crisp. Maroon = the extension's brand colour (--sv-brand in panel.css).
+# Renders icons/icon{16,32,48,128}.png and store/icon-128.png from the SVG logo (assets/logo.svg; assets/logo-16.svg is the
+# arc-only mark for 16 px). Needs rsvg-convert. The shipped panel/popup logo is the same drawing inlined in shared.js (svLogo).
 set -euo pipefail
 cd "$(dirname "$0")/.."
-FONT="${FONT:-Liberation-Sans-Bold}"
-BG='#7b1f1f'
-for s in 16 32 48 128; do
-  pt=$(( s * 62 / 100 ))                      # glyph height ~ 62% of the tile
-  [ "$s" -eq 16 ] && pt=10
-  magick -size ${s}x${s} xc:"$BG" -font "$FONT" -pointsize "$pt" -fill white \
-    -gravity center -kerning -$(( s / 32 )) -annotate +0+$(( s > 16 ? s / 32 : 0 )) 'VK' \
-    -alpha off -type TrueColor -strip PNG24:icons/icon${s}.png
-done
-file icons/icon*.png
+for s in 32 48 128; do rsvg-convert -w $s -h $s assets/logo.svg -o icons/icon${s}.png; done
+rsvg-convert -w 16 -h 16 assets/logo-16.svg -o icons/icon16.png
+cp icons/icon128.png store/icon-128.png
+file icons/icon*.png store/icon-128.png

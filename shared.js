@@ -35,6 +35,11 @@ function svIcon(name, size = 16) {
   return `<svg class="sv-i" viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="${SV_ICONS[name]}"/></svg>`;
 }
 
+/** The Vyasa Kit mark, inline. Same drawing as assets/logo.svg (the source for the PNG icons); decorative, so aria-hidden. */
+function svLogo(size = 28) {
+  return `<svg class="sv-logo" viewBox="0 0 128 128" width="${size}" height="${size}" aria-hidden="true" focusable="false"><rect width="128" height="128" rx="28" fill="#17171a"/><circle cx="64" cy="64" r="36" fill="none" stroke="#3a3a42" stroke-width="10"/><circle cx="64" cy="64" r="36" fill="none" stroke="#1D9E75" stroke-width="10" stroke-linecap="round" stroke-dasharray="169.65 226.19" transform="rotate(-90 64 64)"/><path d="M50 65l10 10 19-22" fill="none" stroke="#f1f1f4" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+}
+
 function svEsc(s) {
   return String(s).replace(/[&<>"']/g, (c) => (
     { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
@@ -394,7 +399,7 @@ function svApplyWidths(root) {
   root.style.setProperty('--sv-p3', rulerPos(MIN_PERCENT + 10).toFixed(2));
   root.style.setProperty('--sv-min', String(MIN_PERCENT));
   root.querySelectorAll('[data-cols]').forEach((el) => { el.style.gridTemplateColumns = el.dataset.cols.split(' ').map((x) => `${x}fr`).join(' '); });
-  root.querySelectorAll('[data-w]').forEach((el) => { el.style.width = `${el.dataset.w}%`; });
+  root.querySelectorAll('[data-w]').forEach((el) => { el.style.setProperty('--w', String(Number(el.dataset.w) / 100)); }); // bars scale from the left (transform), never animate width
   root.querySelectorAll('[data-l]').forEach((el) => { el.style.left = `${el.dataset.l}%`; });
   root.querySelectorAll('[data-t]').forEach((el) => { el.style.top = `${el.dataset.t}px`; });
   root.querySelectorAll('[data-h]').forEach((el) => { el.style.height = `${el.dataset.h}px`; });

@@ -34,7 +34,11 @@ let lastScoreShown = '';
 let lastRoute = '';
 let openBeforeSlim = null; // panel open/closed state to come back to after a page the panel does not read
 let autoCalendar = true; // setting "Auto-read calendar days" (stored as svyasaSettings.autoCalendar)
-const calUI = { running: false, done: 0, total: 0, note: '' };
+const calUI = { running: false, done: 0, total: 0, note: '', sel: null, today: null };
+let uiTheme = 'auto'; // setting: 'auto' follows the system, or 'dark' / 'light'
+let lastModeKey = '';
+let announceEl = null; // one live region that outlives re-renders
+const bootAt = Date.now();
 let lastInput = 0; // last click, key press or dropdown change by the student
 const loadedAt = Date.now();
 /** Which kind of page the panel is following: My Attendance, a score page it reads, or anything else (slim tab). */
@@ -406,32 +410,50 @@ function startDOMWatcher() {
 }
 
 // ── Panel markup ───────────────────────────────────────────────────
+/** What a read in progress is about, for "Reading Operating systems…". */
+function readingTarget() {
+  const { course } = svFindSelects(svReadViewState(document));
+  return !course || svIsAllCourses(course) ? 'all courses' : svNiceName(course.names[course.index] || course.text);
+}
+
 function readingLine() {
   const rk = routeKind();
   const e = scoreView && scoreView.which === rk ? scoreView.entry : {};
-  return svReadingLine(rk, { semester: e.semester, year: e.year, session: e.session, page: 'nothing on this page' });
+  let course, mode;
+  if (rk === 'attendance') {
+    const { course: c, mode: m } = svFindSelects(svReadViewState(document));
+    if (c && m) {
+      const nm = c.names[c.index] || c.text;
+      const hit = svIsAllCourses(c) ? null : svMatchSubject(nm, svSanitize(attendanceData?.subjects));
+      course = svIsAllCourses(c) ? 'All courses' : svAbbr(hit && hit.kind === 'unique' ? hit.sub : { code: '', name: nm }); // the same short name the rows use
+      mode = m.value === 'all' || m.value === 'overall' ? 'Overall' : (m.names[m.index] || m.text).replace(/\s*view$/i, '');
+    }
+  }
+  return svReadingLine(rk, { semester: e.semester, year: e.year, session: e.session, course, mode });
+}
+
+/** Status dot + read time: green when the numbers were read live and recently, amber when they are a saved or old copy. */
+function statusHTML() {
+  const ts = attendanceData?.scrapedAt;
+  const fresh = isLive && !svFreshness(ts).stale;
+  const when = Number.isFinite(ts) ? svWhen(ts) : '';
+  const label = fresh ? `Live, read at ${when}` : when ? `Saved copy, read at ${when}${isLive ? ', may be out of date' : ''}` : 'Nothing read yet';
+  return `<span class="sv-status ${fresh ? 'sv-status-live' : 'sv-status-stale'}" role="status" aria-label="${svEsc(label)}" title="${svEsc(label)}"><span class="sv-dot" aria-hidden="true"></span><span class="sv-status-time">${svEsc(when)}</span></span>`;
 }
 
 function headerHTML(withActions) {
-  const sourceChip = isLive
-    ? `<span class="sv-source sv-source-live">Live</span>`
-    : `<span class="sv-source">Saved ${svAgo(attendanceData?.scrapedAt)}</span>`;
   return `
     <header class="sv-header">
-      <div class="sv-header-top">
-        <div>
+      <div class="sv-hrow">
+        ${svLogo(28)}
+        <div class="sv-hid">
           <h1 class="sv-title">Vyasa Kit</h1>
-          <div class="sv-subtitle">Unofficial · for the S-VYASA ERP · by Kalmadi Saisiddi</div>
+          <div class="sv-ctx" id="sv-reading" role="status" title="${svEsc(readingLine())}">${svEsc(readingLine())}</div>
         </div>
-        ${withActions
-          ? `<div class="sv-header-actions">${sourceChip}
-               <button class="sv-icon-btn" id="sv-refresh" type="button" aria-label="Refresh: re-read attendance from this page">${svIcon('refresh', 20)}<span>Refresh</span></button>
-             </div>`
-          : ''}
+        ${withActions ? `<div class="sv-hright"><span id="sv-fresh">${statusHTML()}</span>
+          <button class="sv-icon-btn" id="sv-refresh" type="button" aria-label="Refresh">${svIcon('refresh', 20)}</button></div>` : ''}
       </div>
-      <div class="sv-header-meta sv-reading" id="sv-reading" role="status">${svEsc(readingLine())}</div>
-      ${withActions ? `<div class="sv-header-meta" id="sv-fresh">${svEsc(svFreshness(attendanceData?.scrapedAt).label)}</div>
-      <div class="sv-header-meta" id="sv-note" role="status" aria-live="polite">${svEsc(scanNote)}</div>` : ''}
+      ${withActions ? '<div class="sv-header-meta" id="sv-note" role="status" aria-live="polite">' + svEsc(scanNote) + '</div>' : ''}
     </header>`;
 }
 
@@ -444,13 +466,11 @@ function guardNoticeHTML() {
 /** Notices above the page's mode: what is on screen, loading/failed, a different student, a changed total. */
 function noticeHTML() {
   const parts = [];
-  const state = svReadViewState(document);
-  const viewing = svViewingText(state);
-  // Always say what the page is showing; on non-attendance pages (no dropdowns) stay quiet.
-  if (viewing) parts.push(`<div class="sv-viewing" role="status">${svEsc(viewing)}</div>`);
-  else if (/attendance/i.test(location.hash)) parts.push('<div class="sv-viewing" role="status">Viewing: unsupported view (dropdowns not found)</div>');
-  if (reading === 'reading') parts.push('<div class="sv-notice" role="status">Reading selected view…</div>');
-  if (reading === 'failed') parts.push('<div class="sv-notice" role="alert">Could not read this view. Press F5 and try again.</div>');
+  // What the page is showing is the header's context line; only an unreadable view needs its own notice.
+  if (!svViewingText(svReadViewState(document)) && /attendance/i.test(location.hash)) parts.push('<div class="sv-viewing" role="status">Unsupported view: the dropdowns were not found.</div>');
+  if (reading === 'reading') parts.push(`<div class="sv-notice" role="status">Reading ${svEsc(readingTarget())}…</div>`);
+  if (reading === 'failed') parts.push('<div class="sv-notice sv-notice-error" role="alert">Couldn\'t read this page. Press F5.</div>');
+  if (attendanceData && svFreshness(attendanceData.scrapedAt).stale && routeKind() === 'attendance') parts.push('<div class="sv-notice" role="status">Open My Attendance to update.</div>');
   parts.push(guardNoticeHTML());
   if (currentView === 'all') {
     const b = svBanner({ scrapedAt: attendanceData?.scrapedAt, ledger: ledgerData, visit });
@@ -474,7 +494,7 @@ function noticeHTML() {
 function detailsHTML() {
   const m = viewData && currentView === 'course-by-month' ? svMatchSubject(viewData.courseName, svSanitize(attendanceData?.subjects)) : null;
   const key = m && m.kind === 'unique' ? (m.sub.code || m.sub.name) : '';
-  return `<details class="sv-details"><summary>Details</summary><p>${svEsc(svDetailsText({ version: svVersion(), view: currentView, rows: lastRows, match: key }))}</p></details>`;
+  return `<details class="sv-details"><summary>Details</summary><p>${svEsc(SV_CLEAR_NOTE_SHORT)}</p><p>${svEsc(svDetailsText({ version: svVersion(), view: currentView, rows: lastRows, match: key }))}</p></details>`;
 }
 
 function buildPanelHTML() {
@@ -484,14 +504,18 @@ function buildPanelHTML() {
   if (rk === 'cia' || rk === 'uni') return scorePanelHTML(rk);
   if (isFilteredView(currentView)) return filteredPanelHTML();
   if (subs.length === 0) {
+    // On My Attendance, right after the page opened: skeleton rows with the final heights. Otherwise the empty state, with its action.
+    if (rk === 'attendance' && !clearGate.isBlocked() && Date.now() - bootAt < 10000) {
+      return `${headerHTML(false)}${noticeHTML()}${svSkeletonHTML()}<p class="sv-note" role="status" aria-live="polite" id="sv-note">${svEsc(scanNote)}</p>`;
+    }
     return `
       ${headerHTML(false)}
       <div class="sv-empty">
         <div class="sv-empty-icon" aria-hidden="true">${svIcon('chart', 28)}</div>
-        <h2 class="sv-empty-title">${clearGate.isBlocked() ? SV_EMPTY.title : 'Waiting for attendance data…'}</h2>
+        <h2 class="sv-empty-title">${clearGate.isBlocked() ? SV_EMPTY.title : 'Open My Attendance to see your status'}</h2>
         <p class="sv-empty-hint">${clearGate.isBlocked()
           ? SV_EMPTY.hint
-          : 'The extension reads the chart on <strong>My Attendance</strong>. Open that page and your numbers appear within a few seconds.'}</p>
+          : 'Vyasa Kit reads the chart on <strong>My Attendance</strong>. Your numbers appear within a few seconds.'}</p>
         ${clearGate.isBlocked() ? '<button class="sv-btn" id="sv-refresh" type="button">Read this page again</button>' : ''}
         <button class="sv-btn" id="sv-goto" type="button">Open My Attendance ${svIcon('right', 16)}</button>
       </div>
@@ -502,7 +526,7 @@ function buildPanelHTML() {
   return `
     ${headerHTML(true)}
     ${noticeHTML()}
-    ${svAllMode(subs)}
+    ${svAllMode(subs, { animate: !hasAnimated })}
     ${footerHTML()}`;
 }
 
@@ -510,11 +534,9 @@ function footerHTML() {
   return `<footer class="sv-footer">
       <label class="sv-check"><input type="checkbox" id="sv-autocal"${autoCalendar ? ' checked' : ''}> <span>Auto-read calendar days</span></label>
       <p class="sv-hint">Opens each day on Calendar View to read Present or Absent. Stops when you click or press a key.</p>
-      <div class="sv-clear">
-        <button class="sv-btn sv-btn-quiet" id="sv-clear" type="button"></button>
-        <p class="sv-hint">${svEsc(SV_CLEAR_NOTE_SHORT)}</p>
-      </div>
-      Unofficial · not affiliated with S-VYASA · ${svEsc(svVersion())}
+      <label class="sv-theme"><span>Theme</span><select id="sv-theme"><option value="auto"${uiTheme === 'auto' ? ' selected' : ''}>Match system</option><option value="dark"${uiTheme === 'dark' ? ' selected' : ''}>Dark</option><option value="light"${uiTheme === 'light' ? ' selected' : ''}>Light</option></select></label>
+      <p class="sv-foot-line">Unofficial · not affiliated with S-VYASA</p>
+      <p class="sv-foot-line">${svEsc(svVersion())} · by Kalmadi Saisiddi · <button class="sv-linkbtn" id="sv-clear" type="button"></button></p>
       ${detailsHTML()}
     </footer>`;
 }
@@ -571,17 +593,31 @@ function setNote(text) {
   }, 4000);
 }
 
+function saveSettings() { safeStorageSet({ svyasaSettings: { autoCalendar, theme: uiTheme } }); }
+function applyTheme() {
+  for (const el of [panelEl, toggleEl]) if (el) { if (uiTheme === 'auto') el.removeAttribute('data-theme'); else el.setAttribute('data-theme', uiTheme); }
+}
+
 function renderPanel() {
   if (!panelEl) return;
   applyRoute();
   const rows = svCaptureRows(panelEl);
   const scroll = panelEl.scrollTop;
   const detailsOpen = !!panelEl.querySelector('.sv-details[open]');
+  const now = new Date(); calUI.today = { y: now.getFullYear(), m: now.getMonth() + 1, d: now.getDate() };
   panelEl.innerHTML = buildPanelHTML();
   if (detailsOpen) panelEl.querySelectorAll('.sv-details').forEach((d) => { d.open = true; });
   svApplyWidths(panelEl);
   svRestoreRows(panelEl, rows); // keep open what-if rows and their class counts
   panelEl.scrollTop = scroll;
+  // A new mode cross-fades in (150 ms) and its verdict is announced once; ordinary refreshes of the same mode do neither.
+  const modeKey = `${routeKind()}|${currentView}|${viewData && viewData.courseName || ''}|${scoreView && scoreView.which || ''}|${attendanceData ? 1 : 0}`;
+  if (modeKey !== lastModeKey) {
+    if (lastModeKey) panelEl.querySelectorAll(':scope > .sv-mode, :scope > .sv-empty, :scope > .sv-skel').forEach((el) => el.classList.add('sv-fade'));
+    lastModeKey = modeKey;
+    const h = panelEl.querySelector('.sv-headline, .sv-empty-title, .sv-slim-verdict');
+    if (announceEl && h) announceEl.textContent = h.textContent;
+  }
   panelEl.classList.toggle('sv-muted', isFilteredView(currentView) || !!pendingData);
   document.getElementById('sv-accept')?.addEventListener('click', () => {
     const d = pendingData;
@@ -603,9 +639,10 @@ function renderPanel() {
       : 'Re-read: unchanged on this page. Reload the page to fetch the latest from the portal.');
   });
   document.getElementById('sv-cal-stop')?.addEventListener('click', () => { calAbort = true; });
+  document.getElementById('sv-theme')?.addEventListener('change', (e) => { uiTheme = e.target.value; applyTheme(); saveSettings(); renderPanel(); });
   document.getElementById('sv-autocal')?.addEventListener('change', (e) => {
     autoCalendar = e.target.checked;
-    safeStorageSet({ svyasaSettings: { autoCalendar } });
+    saveSettings();
     if (autoCalendar) { calUI.note = ''; calTried.clear(); settleScan(false); } else calAbort = true;
     renderPanel();
   });
@@ -651,11 +688,28 @@ function createPanel() {
   panelEl.className = 'sv-root';
   panelEl.setAttribute('aria-label', 'Vyasa Kit');
   panelEl.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && isPanelOpen) {
-      togglePanel();
-      toggleEl.focus();
+    if (e.key !== 'Escape' || !isPanelOpen) return;
+    const open = e.target.closest && e.target.closest('.sv-row.sv-open');
+    if (open) { // Esc collapses the row first (same state change as the row's own button)
+      const btn = open.querySelector('.sv-row-btn');
+      btn.setAttribute('aria-expanded', 'false'); open.querySelector('.sv-plan').hidden = true; open.classList.remove('sv-open'); btn.focus();
+      return;
     }
+    togglePanel();
+    toggleEl.focus();
   });
+  panelEl.addEventListener('click', (e) => {
+    const day = e.target.closest && e.target.closest('button.sv-cal-day[data-day]');
+    if (!day) return;
+    const d = Number(day.dataset.day);
+    calUI.sel = calUI.sel === d ? null : d;
+    renderPanel();
+    panelEl.querySelector(`button.sv-cal-day[data-day="${d}"]`)?.focus();
+  });
+  announceEl = document.createElement('div');
+  announceEl.className = 'sv-sr';
+  announceEl.setAttribute('role', 'status');
+  announceEl.setAttribute('aria-live', 'polite');
 
   toggleEl = document.createElement('button');
   toggleEl.id = 'sv-toggle';
@@ -663,7 +717,8 @@ function createPanel() {
   toggleEl.addEventListener('click', togglePanel);
 
   svBind(panelEl);
-  document.body.append(panelEl, toggleEl);
+  document.body.append(panelEl, toggleEl, announceEl);
+  applyTheme();
   applyOpenState();
   renderPanel();
 }
@@ -673,6 +728,7 @@ function init() {
   if (document.getElementById('sv-panel')) return; // never mount twice
   safeStorageGet(['svyasaAttendance', SV_LEDGER_KEY, 'svyasaSettings'], (result) => {
     autoCalendar = !(result.svyasaSettings && result.svyasaSettings.autoCalendar === false);
+    uiTheme = ['dark', 'light'].includes(result.svyasaSettings && result.svyasaSettings.theme) ? result.svyasaSettings.theme : 'auto';
     const cached = result.svyasaAttendance;
     if (cached && svSanitize(cached.subjects).length) attendanceData = cached;
     ledgerData = svLedgerSane(result[SV_LEDGER_KEY]);
@@ -680,9 +736,10 @@ function init() {
     startDOMWatcher();
   });
 
+  setTimeout(() => { if (!attendanceData) renderPanel(); }, 10200); // a skeleton never lasts: after 10 s it becomes the empty state
   setInterval(() => {
     const el = document.getElementById('sv-fresh');
-    if (el && attendanceData) el.textContent = svFreshness(attendanceData.scrapedAt).label;
+    if (el && attendanceData) el.innerHTML = statusHTML();
     if (isFilteredView(currentView)) reportView(); // keeps the popup and badge from timing the report out
   }, 30000);
   // "Clear saved data" in the popup (or another tab): drop everything held in memory and stay empty until reload or Refresh.

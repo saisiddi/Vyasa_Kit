@@ -102,7 +102,7 @@ t('details line: version, view type, rows, matched key (no personal data)', () =
 });
 t('content.js wiring: loud change path, characterData observer, unsupported banner, no storage write in settleScan', () => {
   const c = read('content.js');
-  for (const s of ['settleScan(true)', 'characterData: true', 'Reading selected view…', 'Could not read this view. Press F5 and try again.', 'Viewing: unsupported view', 'class="sv-details"']) if (!c.includes(s)) throw new Error('missing: ' + s);
+  for (const s of ['settleScan(true)', 'characterData: true', 'Reading ${svEsc(readingTarget())}…', 'read this page. Press F5.', 'Unsupported view', 'class="sv-details"']) if (!c.includes(s)) throw new Error('missing: ' + s);
   const fn = c.slice(c.indexOf('function settleScan'), c.indexOf('// ── Account guard'));
   if (/safeStorageSet|storage\.local/.test(fn)) throw new Error('settleScan writes storage');
 });
