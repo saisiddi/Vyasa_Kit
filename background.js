@@ -1,14 +1,13 @@
 // background.js — Vyasa Kit service worker
-importScripts('shared.js');
+importScripts('shared.js', 'badge.js');
 
-// Badge follows the same rule as the headline (svBadge in shared.js). While the portal shows a filtered
-// view, the badge keeps the last full data, greyed, with that said in the tooltip.
 function updateBadge(data, view) {
-  const filteredFrom = svViewFiltered(view) && data ? data.scrapedAt : undefined;
-  const b = svBadge(data && data.subjects, ATTENDANCE_RULE, { filteredFrom });
+  const b = svBadgeState(data, view, Date.now());
   chrome.action.setBadgeText({ text: b.text });
   chrome.action.setBadgeBackgroundColor({ color: b.color });
+  chrome.action.setBadgeTextColor({ color: '#FFFFFF' });
   chrome.action.setTitle({ title: b.title });
+  chrome.action.setIcon({ path: { 16: `icons/badge-${b.iconKey}-16.png`, 32: `icons/badge-${b.iconKey}-32.png` } });
 }
 
 function refreshBadge() {
@@ -17,13 +16,13 @@ function refreshBadge() {
   });
 }
 
+// A filtered view never changes the badge, so only a new full read (svyasaAttendance) triggers an update.
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area === 'local' && (changes.svyasaAttendance || changes.svyasaView)) refreshBadge();
+  if (area === 'local' && changes.svyasaAttendance) refreshBadge();
 });
 
-// Badge text does not survive a browser restart; restore it whenever the worker starts.
+// Badge text does not survive a browser restart, and the 3-day stale rule needs a clock tick: both run at worker start.
 refreshBadge();
-
 // 1.1.x kept one unlabelled attendance record. v1.2 ties the record to a guard (see ledger.js); a record without one
 // has an unknown owner, so it is dropped and the next read of My Attendance replaces it.
 chrome.runtime.onInstalled.addListener(() => {
