@@ -42,6 +42,8 @@ function render(data, view) {
 
 const draw = () => render(latest.data, latest.view);
 
+try { chrome.runtime.sendMessage({ type: 'vk-recheck' }); } catch (_) { /* the toolbar badge is refreshed next time */ }
+
 chrome.storage.local.get(['svyasaAttendance', 'svyasaView'], (result) => {
   if (chrome.runtime.lastError) {
     content.removeAttribute('aria-busy');

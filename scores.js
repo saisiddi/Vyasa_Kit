@@ -8,11 +8,27 @@ const SV_SCORES_KEY = 'svyasaScores';
 const SV_SCORE_ROUTES = { cia: /scores\/overall/i, uni: /scores\/universityexam/i };
 
 function svReadTables(doc) {
-  return Array.from(doc.querySelectorAll('table')).map((t) => ({
-    heads: Array.from(t.querySelectorAll('thead th')).map((h) => String(h.textContent).replace(/\s+/g, ' ').trim()),
-    rows: Array.from(t.querySelectorAll('tbody tr')).map((tr) => ({ cells: Array.from(tr.children).map((c) => String(c.textContent).replace(/\s+/g, ' ').trim()) })),
-  }));
+  return Array.from(doc.querySelectorAll('table')).map((t) => {
+    const heads = Array.from(t.querySelectorAll('thead th')).map((h) => String(h.textContent).replace(/\s+/g, ' ').trim());
+    const pend = []; // rowspan carry-over: column -> {left, text}
+    const rows = Array.from(t.querySelectorAll('tbody tr')).map((tr) => {
+      const cells = Array.from(tr.children), grid = [];
+      const take = () => { while (pend[grid.length] && pend[grid.length].left > 0) { const p = pend[grid.length]; p.left -= 1; grid.push(p.text); } };
+      for (const c of cells) {
+        take();
+        const text = String(c.textContent).replace(/\s+/g, ' ').trim();
+        const span = Math.max(1, Number(c.getAttribute && c.getAttribute('colspan')) || 1), down = Math.max(1, Number(c.getAttribute && c.getAttribute('rowspan')) || 1);
+        for (let i = 0; i < span; i++) { if (down > 1) pend[grid.length] = { left: down - 1, text }; grid.push(text); }
+      }
+      take();
+      return { cells: cells.map((c) => String(c.textContent).replace(/\s+/g, ' ').trim()), grid, ok: grid.length === heads.length };
+    });
+    return { heads, rows };
+  });
 }
+
+/** A row's cells by header position (colspan and rowspan applied), or null when they do not line up with the headers: never guess by count. */
+const svRowGrid = (t, r) => (r.grid ? (r.ok ? r.grid : null) : r.cells.length === t.heads.length ? r.cells : null);
 
 // Cells come as "22", "22.0", "22.0 /30", "22/30", "13.33". Only "-" or empty means "not published"; anything else that is not a number stays text.
 const svDec = (x) => String(x).replace(/\s+/g, '').replace(/(\d),(\d)/g, '$1.$2'); // "13,33" is 13.33 (marks never reach 1,000)
@@ -63,15 +79,12 @@ function svParseCia(tables) {
   return rows;
 }
 
-/** A one-row summary table. Values are mapped only when the cell count lines up with the headers; otherwise nothing is guessed. */
+/** A one-row summary table. Values are read only when the row's cells map onto the headers by position; otherwise nothing is guessed. */
 function svParsePerf(t) {
   if (!t || !t.rows.length) return null;
-  const h = t.heads.map((x) => x.toLowerCase()), cells = t.rows[0].cells;
-  let offset = -1;
-  if (cells.length === h.length) offset = 0;            // label cell present
-  else if (cells.length === h.length - 1) offset = 1;   // label is the header only
-  if (offset < 0) return { complete: false, values: {}, cells: cells.length, heads: h.length }; // e.g. a missing SGPA cell: cannot tell which one
-  const val = (re) => { const i = svHead(h, re); return i < 0 ? null : svNum(cells[i - offset]); };
+  const h = t.heads.map((x) => x.toLowerCase()), cells = svRowGrid(t, t.rows[0]);
+  if (!cells) return { complete: false, values: {}, cells: t.rows[0].cells.length, heads: h.length }; // e.g. a missing SGPA cell: cannot tell which one
+  const val = (re) => { const i = svHead(h, re); return i < 0 ? null : svNum(cells[i]); };
   return { complete: true, values: { offered: val(/offered/), earned: val(/credits earned/), gpe: val(/grade points/), cpe: val(/credit points/), sgpa: val(/sgpa/), cgpa: val(/cgpa/), backlog: val(/backlog/) }, cells: cells.length, heads: h.length };
 }
 
@@ -84,8 +97,9 @@ function svParseUniExam(tables) {
     if (h.includes('course code') && svHead(h, /^grade point/) >= 0) {
       const ix = { code: svHead(h, /^course code/), title: svHead(h, /^course title/), gp: svHead(h, /^grade point/), grade: svHead(h, /^result\/grade/), cr: svHead(h, /^credits$/), cp: svHead(h, /^credit points/) };
       for (const r of t.rows) {
-        if (r.cells.length !== h.length) continue;
-        courses.push({ code: r.cells[ix.code], title: ix.title >= 0 ? r.cells[ix.title] : '', gp: svNum(r.cells[ix.gp]), grade: ix.grade >= 0 ? r.cells[ix.grade] : '', credits: svNum(r.cells[ix.cr]), cp: ix.cp >= 0 ? svNum(r.cells[ix.cp]) : null });
+        const g = svRowGrid(t, r);
+        if (!g) { courses.push({ unreadable: true, code: '', title: '', gp: null, grade: '', credits: null, cp: null }); continue; } // cells cannot be tied to headers with certainty
+        courses.push({ code: g[ix.code], title: ix.title >= 0 ? g[ix.title] : '', gp: svNum(g[ix.gp]), grade: ix.grade >= 0 ? g[ix.grade] : '', credits: svNum(g[ix.cr]), cp: ix.cp >= 0 ? svNum(g[ix.cp]) : null });
       }
     } else if (/^current semester performance/.test(h[0] || '')) current = svParsePerf(t);
     else if (/^progressive performance/.test(h[0] || '')) progressive = svParsePerf(t);

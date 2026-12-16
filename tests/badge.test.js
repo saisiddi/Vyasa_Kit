@@ -57,4 +57,10 @@ t('filtered view never changes the badge', () => {
 t('tooltip has no more than 4 lines and uses code only', () => {
   const b = B(data([sub('OS', 74, 100), sub('DS', 50, 100)])); if (lines(b).length > 4 || /course/.test(b.title)) throw new Error(b.title);
 });
+t('stale badge: re-checked on popup open and portal page load by message (no timers, no alarms permission)', () => {
+  const bg = read('background.js'), m = JSON.parse(read('manifest.json'));
+  if (!/onMessage\.addListener\(\(msg, sender\) => \{\s*if \(sender\.id === chrome\.runtime\.id && msg && msg\.type === 'vk-recheck'\) refreshBadge/.test(bg)) throw new Error('background does not re-check on message from itself only');
+  if (!read('popup.js').includes("type: 'vk-recheck'") || !read('content.js').includes("type: 'vk-recheck'")) throw new Error('popup or content script does not send the re-check');
+  if (/setInterval|setTimeout|alarms/.test(bg) || (m.permissions || []).includes('alarms')) throw new Error('timer or alarms used');
+});
 console.log(`${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

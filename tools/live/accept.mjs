@@ -495,6 +495,67 @@ await check('A11', 'header context line (#sv-reading) names the page in every mo
   return { ok: bad.length === 0, why: bad.join(' | ') };
 });
 
+// ── A13 accessibility, every panel mode (dark): contrast, keyboard order, focus ring, 200% zoom reflow, targets >= 24 px ──
+const a11yProbe = () => {
+  const panel = document.getElementById('sv-panel'); if (!panel) return { err: 'no panel' };
+  document.getAnimations().forEach((a) => { try { a.finish(); } catch (_) { /* infinite animations */ } });
+  const cv = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+  const rgba = (c) => { cv.clearRect(0, 0, 1, 1); cv.fillStyle = '#000'; cv.fillStyle = c; cv.fillRect(0, 0, 1, 1); const d = cv.getImageData(0, 0, 1, 1).data; return [d[0], d[1], d[2], d[3] / 255]; };
+  const over = (f, b) => [0, 1, 2].map((i) => f[i] * f[3] + b[i] * (1 - f[3]));
+  const bgOf = (el) => { const chain = []; for (let e = el; e; e = e.parentElement) chain.push(e); let base = [18, 18, 20]; for (const e of chain.reverse()) { const c = rgba(getComputedStyle(e).backgroundColor); if (c[3] > 0) base = over(c, base); } return base; };
+  const lum = (c) => { const f = c.map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * f[0] + 0.7152 * f[1] + 0.0722 * f[2]; };
+  const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+  const low = [];
+  const w = document.createTreeWalker(panel, NodeFilter.SHOW_TEXT);
+  for (let n; (n = w.nextNode());) {
+    const txt = n.textContent.trim(); if (!txt) continue;
+    const el = n.parentElement, cs = getComputedStyle(el), r = el.getBoundingClientRect();
+    if (!r.width || !r.height || cs.visibility === 'hidden' || cs.display === 'none' || el.closest('[hidden],.sv-sr,[aria-hidden="true"] .sv-dot')) continue;
+    let op = 1; for (let e = el; e && e !== panel.parentElement; e = e.parentElement) op *= Number(getComputedStyle(e).opacity);
+    const bg = bgOf(el), fg0 = rgba(cs.color), fg = over([fg0[0], fg0[1], fg0[2], fg0[3] * op], bg);
+    const size = parseFloat(cs.fontSize), big = size >= 24 || (size >= 18.66 && Number(cs.fontWeight) >= 700);
+    const cr = ratio(fg, bg);
+    if (cr < (big ? 3 : 4.5)) low.push(`${(el.className && String(el.className).split(' ')[0]) || el.tagName}:"${txt.slice(0, 24)}" ${cr.toFixed(2)}`);
+  }
+  const foc = Array.from(panel.querySelectorAll('button,a[href],input,select,summary,[tabindex]:not([tabindex="-1"])')).filter((e) => { const r = e.getBoundingClientRect(); return r.width && r.height && !e.closest('[hidden],[inert]'); });
+  const small = foc.filter((e) => { const r = e.getBoundingClientRect(); return r.width < 24 || r.height < 24; }).map((e) => `${e.id || e.className || e.tagName} ${Math.round(e.getBoundingClientRect().width)}x${Math.round(e.getBoundingClientRect().height)}`);
+  return { low: [...new Set(low)].slice(0, 8), focusables: foc.length, small, overflowX: panel.scrollWidth - panel.clientWidth };
+};
+const tabWalk = async () => {
+  const out = []; const key = async (type) => page.send('Input.dispatchKeyEvent', { type, key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
+  await page.run(() => { document.getElementById('sv-panel').focus(); document.activeElement?.blur?.(); const f = document.getElementById('sv-panel').querySelector('button,select,input,summary,a[href]'); f && f.focus(); });
+  for (let i = 0; i < 40; i++) {
+    const st = await page.run(() => { const a = document.activeElement, p = document.getElementById('sv-panel'); if (!a || !p.contains(a)) return { out: true }; const cs = getComputedStyle(a), r = a.getBoundingClientRect(); return { y: Math.round(r.top + p.scrollTop), id: a.id || a.className || a.tagName, ring: cs.outlineStyle !== 'none' && parseFloat(cs.outlineWidth) >= 1.5 && cs.outlineColor !== 'rgba(0, 0, 0, 0)', blue: /\(5[0-9], 1[34]\d, 22\d\)|\(55, 138, 221\)/.test(cs.outlineColor) }; });
+    if (st.out) break; out.push(st); await key('keyDown'); await key('keyUp'); await sleep(60);
+  }
+  return out;
+};
+await check('A13', 'accessibility in every panel mode (dark): AA contrast, tab order top to bottom, visible focus ring on every stop, no horizontal scroll at 320 px wide (reflow), targets >= 24 px', async () => {
+  const bad = []; const detail = [];
+  await openPanel();
+  await page.send('Emulation.setFocusEmulationEnabled', { enabled: true });
+  for (const k of Object.keys(MODES)) {
+    await MODES[k].go(); await sleep(800);
+    const a = await page.run(a11yProbe);
+    if (a.err) { bad.push(`${k}: ${a.err}`); continue; }
+    if (a.low.length) bad.push(`${k} contrast: ${a.low.join('; ')}`);
+    if (a.small.length) bad.push(`${k} small targets: ${a.small.slice(0, 4).join('; ')}`);
+    const walk = k === 'slim' ? [] : await tabWalk();
+    const noRing = walk.filter((x) => !x.ring).map((x) => x.id);
+    if (noRing.length) bad.push(`${k} no focus ring: ${[...new Set(noRing)].slice(0, 4).join(', ')}`);
+    if (walk.some((x, i) => i && x.y < walk[i - 1].y - 2 && !/^sv-(toggle|refresh)/.test(String(x.id)))) bad.push(`${k} tab order jumps up`);
+    // reflow: a 320 px viewport (what 400% zoom gives) must not make the panel scroll sideways
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 320, height: 800, deviceScaleFactor: 1, mobile: false });
+    await sleep(400);
+    const o = await page.run(() => { const p = document.getElementById('sv-panel'); return p ? p.scrollWidth - p.clientWidth : 0; });
+    await page.send('Emulation.clearDeviceMetricsOverride');
+    await sleep(300);
+    if (o > 0) bad.push(`${k} scrolls sideways by ${o}px at 320 px`);
+    detail.push(`${k}:${a.focusables}f/${walk.length}tab`);
+  }
+  return { ok: bad.length === 0, note: detail.join(' '), why: bad.join(' | ') };
+});
+
 await check('A12', 'design screenshots: design-<mode>-dark.png for all, month, course, calendar, cia, uni, slim (dark only); cia-coa.png shows 22.0/30, 18.0/30, 13.33', async () => {
   const bad = [];
   await page.send('Emulation.setEmulatedMedia', { media: '', features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] }).catch(() => {});

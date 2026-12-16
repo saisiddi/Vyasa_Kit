@@ -719,6 +719,7 @@ function createPanel() {
 // ── Bootstrap ──────────────────────────────────────────────────────
 function init() {
   if (document.getElementById('sv-panel')) return; // never mount twice
+  try { chrome.runtime.sendMessage({ type: 'vk-recheck' }); } catch (_) { /* extension context gone: nothing to refresh */ }
   safeStorageGet(['svyasaAttendance', SV_LEDGER_KEY, 'svyasaSettings'], (result) => {
     autoCalendar = !(result.svyasaSettings && result.svyasaSettings.autoCalendar === false);
     const cached = result.svyasaAttendance;

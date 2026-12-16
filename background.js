@@ -21,6 +21,11 @@ chrome.storage.onChanged.addListener((changes, area) => {
   if (area === 'local' && changes.svyasaAttendance) refreshBadge();
 });
 
+// The 3-day stale rule has no timer: it is re-checked when the popup opens and when a portal page loads (each sends one message).
+chrome.runtime.onMessage.addListener((msg, sender) => {
+  if (sender.id === chrome.runtime.id && msg && msg.type === 'vk-recheck') refreshBadge();
+});
+
 // Badge text does not survive a browser restart, and the 3-day stale rule needs a clock tick: both run at worker start.
 refreshBadge();
 // 1.1.x kept one unlabelled attendance record. v1.2 ties the record to a guard (see ledger.js); a record without one

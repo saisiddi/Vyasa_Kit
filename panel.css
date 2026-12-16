@@ -257,7 +257,7 @@ button.sv-cal-day:hover { border-color: var(--sv-border); }
 /* ── Footer, settings, slim tab ────────────────────────────────── */
 .sv-footer { text-align: center; padding: 8px 16px 24px; }
 .sv-check { display: flex; align-items: center; gap: 12px; min-height: 44px; font-size: 13px; cursor: pointer; text-align: left; }
-.sv-check input { width: 20px; height: 20px; accent-color: var(--sv-cta); }
+.sv-check input { width: 24px; height: 24px; flex: none; accent-color: var(--sv-cta); }
 .sv-footer > .sv-hint { text-align: left; margin-bottom: 12px; }
 .sv-foot-line { font-size: 11px; line-height: 1.5; color: var(--sv-text-2); margin-top: 4px; }
 .sv-linkbtn { all: unset; box-sizing: border-box; cursor: pointer; font-size: 11px; line-height: 1.5; color: var(--sv-text-2); text-decoration: underline; min-height: 24px; }
@@ -268,7 +268,6 @@ button.sv-cal-day:hover { border-color: var(--sv-border); }
 .sv-details p { margin: 4px 0 0; word-break: break-word; }
 .sv-clear { padding: 12px 16px 0; }
 .sv-clear .sv-hint { margin: 8px 0 0; }
-.sv-muted .sv-mode { opacity: 0.6; }
 .sv-slim-verdict { margin: 16px; font-size: 16px; font-weight: 500; }
 #sv-toggle.sv-slim { width: 32px !important; height: auto !important; min-height: 96px !important; padding: 12px 0 !important; }
 #sv-toggle .sv-slim-text { writing-mode: vertical-rl !important; font: 500 12px/1.15 system-ui, sans-serif !important; max-height: 160px !important; overflow: hidden !important; text-overflow: ellipsis !important; white-space: nowrap !important; }

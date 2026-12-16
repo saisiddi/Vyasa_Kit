@@ -43,7 +43,7 @@ t('University Exam: when the cell count matches the headers, values map by posit
   eq(full.current.complete, true); near(full.current.values.sgpa, 6.5); eq(full.sgpaPublished, true);
   const empty = k.svParseUniExam(uni(['Semester 1', '6', '6', '60', '40', '', '0']));
   eq(empty.sgpaPublished, false);
-  eq(k.svParsePerf(tbl(PERF_H, ['6', '6', '60', '40', '6.5', '0'])).values.offered, 6); // label only in the header
+  eq(k.svParsePerf(tbl(PERF_H, ['6', '6', '60', '40', '6.5', '0'])).complete, false); // one cell short: which one is missing is unknown, so nothing is read
   eq(k.svParsePerf(tbl(PERF_H)), null);
 });
 t('svNum: numbers only', () => { eq([k.svNum('8'), k.svNum(' 7.5 '), k.svNum('-'), k.svNum(''), k.svNum('N/A')], [8, 7.5, null, null, null]); });
@@ -112,6 +112,34 @@ t('CGPA is never invented: a missing or out-of-range SGPA/CGPA is not published'
   eq(k.svParseUniExam(uni(['6', '6', '60', '40', '12', '0'])).sgpaPublished, false);
   const r = k.svParseUniExam([tbl(UNI_H, ['A', 'T', '8', 'A', '4', '32']), tbl(PERF_H, ['Semester 1', '6', '6', '60', '40', '6.5', '0'])]);
   eq([r.sgpaPublished, r.cgpaPublished, r.progressive], [true, false, null]);
+});
+
+
+// ── University Exam: cells are tied to headers by position (colspan / rowspan), never by count ──
+const cellEl = (text, attrs = {}) => ({ textContent: text, getAttribute: (n) => attrs[n] ?? null });
+const tableEl = (heads, rows) => ({ querySelectorAll: (sel) => (sel === 'thead th' ? heads.map((h) => cellEl(h)) : sel === 'tbody tr' ? rows.map((cs) => ({ children: cs })) : []) });
+const readT = (heads, rows) => k.svReadTables({ querySelectorAll: () => [tableEl(heads, rows)] });
+const row6 = (...c) => c.map((x) => (Array.isArray(x) ? cellEl(x[0], x[1]) : cellEl(x)));
+t('University Exam: a course row missing a MIDDLE cell is shown as unreadable, not guessed', () => {
+  const tb = readT(UNI_H, [row6('AAA111', 'Sample Course One', '8', 'A', '4', '32'), row6('BBB222', 'Sample Course Two', 'A', '4', '32')]);
+  const r = k.svParseUniExam(tb);
+  eq(r.courses.length, 2); eq(r.courses[0].gp, 8); eq(r.courses[1].unreadable, true); eq(r.courses[1].code, '');
+});
+t('University Exam: a course row missing its LAST cell is shown as unreadable, not guessed', () => {
+  const r = k.svParseUniExam(readT(UNI_H, [row6('AAA111', 'Sample Course One', '8', 'A', '4')]));
+  eq(r.courses.length, 1); eq(r.courses[0].unreadable, true);
+});
+t('University Exam: a colspan cell covers the columns it spans; a rowspan cell carries into the next row', () => {
+  const tb = readT(UNI_H, [row6('AAA111', ['Merged title', { colspan: '2' }], 'A', '4', '32'), row6(['BBB222', { rowspan: '2' }], 'T2', '4', 'B', '3', '24'), row6('T3', '5', 'C', '2', '10')]);
+  const r = k.svParseUniExam(tb);
+  eq(r.courses.map((c) => !!c.unreadable), [false, false, false]);
+  eq(r.courses[0].grade, 'A'); eq(r.courses[0].gp, null); // gp column is covered by the colspan: "Merged title" is not a number
+  eq(r.courses[2].code, 'BBB222'); eq(r.courses[2].title, 'T3'); eq(r.courses[2].gp, 5);
+});
+t('University Exam: summary row with a missing middle cell -> SGPA not published', () => {
+  const tb = readT(PERF_H, [row6('Semester 1', '6', '6', '60', '6.5', '0')]).concat(readT(UNI_H, []));
+  const r = k.svParseUniExam(tb);
+  eq(r.current.complete, false); eq(r.sgpaPublished, false);
 });
 
 console.log(`\n${pass} passed, ${fail} failed`);

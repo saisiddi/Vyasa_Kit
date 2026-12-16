@@ -177,18 +177,18 @@ function svCiaMode(entry) {
 }
 
 function svUniMode(entry) {
-  const courses = (entry && entry.courses) || [];
+  const all = (entry && entry.courses) || [], courses = all.filter((c) => !c.unreadable), bad = all.length - courses.length;
   const credits = courses.reduce((a, c) => a + (Number.isFinite(c.credits) ? c.credits : 0), 0);
   const cur = entry && entry.current, v = cur && cur.values;
   const sgpa = entry && entry.sgpaPublished && v ? v.sgpa : null, cgpa = entry && entry.cgpaPublished && entry.progressive ? entry.progressive.values.cgpa : null;
-  const headline = !courses.length ? 'No results on this page yet.'
+  const headline = !all.length ? 'No results on this page yet.' : !courses.length ? 'Couldn\'t read these rows. Check the portal.'
     : `${courses.length} ${svPlural(courses.length, 'course', 'courses')}, ${credits} credits. SGPA: ${Number.isFinite(sgpa) ? sgpa : 'not published'}.`;
-  const tile = (c) => `<li class="sv-tile"><span class="sv-tile-code">${svEsc(c.code)}</span><span class="sv-tile-grade" aria-label="${svEsc('Grade ' + c.grade)}">${svEsc(c.grade || '–')}</span>
+  const tile = (c) => c.unreadable ? '<li class="sv-tile sv-tile-bad"><span class="sv-tile-title">Couldn\'t read this row. Check the portal</span></li>' : `<li class="sv-tile"><span class="sv-tile-code">${svEsc(c.code)}</span><span class="sv-tile-grade" aria-label="${svEsc('Grade ' + c.grade)}">${svEsc(c.grade || '–')}</span>
     <span class="sv-tile-meta">${svScoreCell(c.gp)} grade points · ${svScoreCell(c.credits)} credits</span><span class="sv-tile-title">${svEsc(c.title || '')}</span></li>`;
   return svShell({
     headline,
     sub: Number.isFinite(cgpa) ? `CGPA on the page: ${cgpa}.` : 'CGPA is not on this page.',
-    visual: courses.length ? `<ul class="sv-tiles" aria-label="Courses and grades">${courses.map(tile).join('')}</ul>` : '',
+    visual: all.length ? `<ul class="sv-tiles" aria-label="Courses and grades">${all.map(tile).join('')}</ul>` : '',
   });
 }
 

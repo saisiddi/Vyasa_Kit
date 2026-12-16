@@ -118,5 +118,13 @@ t('content.js: view data is never passed to storage, popup/badge do not see it',
   for (const s of ['highlightSelected', "m.kind !== 'unique'", "addEventListener('change'", 'svViewKey(svReadViewState(document)) !== svViewKey(before)']) if (!c.includes(s)) throw new Error('missing: ' + s);
 });
 
+
+// Regression (A11): leaving a score page must forget what was shown, so coming back to the SAME content renders it again.
+{
+  const src = fs.readFileSync(path.join(__dirname, '..', 'content.js'), 'utf8');
+  const leave = /if \(!which\) \{[^}]*scoreView = null;[^}]*lastScoreShown = '';/.test(src);
+  t('score pages: leaving one resets the shown-key, so the same marks show again on return (A11 regression)', () => { if (!leave) throw new Error('lastScoreShown not reset when leaving a score page'); });
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
