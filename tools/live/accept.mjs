@@ -25,9 +25,10 @@ page.on((d) => {
   if (d.method === 'Runtime.consoleAPICalled' && d.params.type === 'error') noteErr('console', d.params.args.map((a) => a.value || a.description).join(' '), d.params.stackTrace);
 });
 // an extension page we keep open only to read chrome.storage.local
-const store = await br.open(`chrome-extension://${EXT}/popup.html`);
-await store.send('Runtime.enable');
-store.on((d) => { if (d.method === 'Runtime.exceptionThrown') errors.push('popup: ' + (d.params.exceptionDetails.exception?.description || d.params.exceptionDetails.text).slice(0, 200)); });
+// an extension page we keep open only to read chrome.storage.local; if the browser drops it, it is opened again
+const openStore = async () => { const x = await br.open(`chrome-extension://${EXT}/popup.html`); await x.send('Runtime.enable'); x.on((d) => { if (d.method === 'Runtime.exceptionThrown') errors.push('popup: ' + (d.params.exceptionDetails.exception?.description || d.params.exceptionDetails.text).slice(0, 200)); }); await sleep(800); return x; };
+let storeTab = await openStore();
+const store = { get targetId() { return storeTab.targetId; }, async run(...a) { try { return await storeTab.run(...a); } catch (e) { if (!/Session with given id|Target closed|Cannot find context/.test(e.message)) throw e; storeTab = await openStore(); return storeTab.run(...a); } } };
 const getStore = () => store.run(() => new Promise((r) => chrome.storage.local.get(null, r)));
 
 const results = []; const panelTexts = [];
@@ -124,9 +125,9 @@ await check('A1c', 'Attend next / Miss next per subject equal values computed fr
   const T = (p, q) => Math.floor((p * 1000) / q), sg = (n) => (n === 0 ? '0.0%' : (n > 0 ? '+' : '−') + (Math.abs(n) / 10).toFixed(1) + '%'), sh = (n) => (n / 10).toFixed(1) + '%';
   // what the student sees must add up: shown current + shown delta = shown new (all in whole tenths, cut not rounded)
   const exp = pg.rows.map((r) => { const c = T(r.present, r.taken), u = T(r.present + 1, r.taken + 1), d = T(r.present, r.taken + 1); return `Attend next → ${sh(u)} (${sg(u - c)}) | Miss next → ${sh(d)} (${sg(d - c)})` + (100 * r.present >= 75 * r.taken && 100 * r.present < 75 * (r.taken + 1) ? ' | WARN' : ''); }).sort();
-  await until(async () => (await page.run(() => document.querySelectorAll('#sv-panel .sv-arow .sv-next').length)) === exp.length, 4000, 200);
-  const got = (await page.run(() => Array.from(document.querySelectorAll('#sv-panel .sv-arow')).map((li) => { const n = li.querySelector('.sv-next'); return n ? Array.from(n.querySelectorAll('.sv-nx')).map((x) => x.textContent.replace(/\s+/g, ' ').trim()).join(' | ') + (n.querySelector('.sv-nx-warn') ? ' | WARN' : '') : 'none'; }))).sort();
-  const addUp = await page.run(() => Array.from(document.querySelectorAll('#sv-panel .sv-arow')).every((li) => { const n = (x) => Math.round(parseFloat(x.replace('−', '-')) * 10); const cur = n(li.querySelector('.sv-abar-pct').textContent); const m = /Attend next → ([\d.]+)% \(([+−]?[\d.]+)%\)\s*Miss next → ([\d.]+)% \(([+−]?[\d.]+)%\)/.exec(li.querySelector('.sv-next').textContent.replace(/\s+/g, ' ')); return !!m && cur + n(m[2]) === n(m[1]) && cur + n(m[4]) === n(m[3]); }));
+  await until(async () => (await page.run(() => document.querySelectorAll('#sv-panel .sv-arow .sv-next-full').length)) === exp.length, 4000, 200);
+  const got = (await page.run(() => Array.from(document.querySelectorAll('#sv-panel .sv-arow')).map((li) => { const n = li.querySelector('.sv-next-full'), c = li.querySelector('.sv-next'); if (!n || !c) return 'none'; const full = Array.from(n.querySelectorAll('.sv-nx')).map((x) => x.textContent.replace(/\s+/g, ' ').trim()).join(' | '); const d = Array.from(n.querySelectorAll('strong')).map((x) => x.textContent.replace(/[()]/g, '')); const compact = c.querySelector('.sv-nx-label').textContent + ' attend ' + d[0] + ' · miss ' + d[1]; return (c.textContent.replace(/\s+/g, ' ').trim().startsWith(compact) ? '' : 'COMPACT-MISMATCH ') + full + (c.querySelector('.sv-nx-warn') ? ' | WARN' : ''); }))).sort();
+  const addUp = await page.run(() => Array.from(document.querySelectorAll('#sv-panel .sv-arow')).every((li) => { const n = (x) => Math.round(parseFloat(x.replace('−', '-')) * 10); const cur = n(li.querySelector('.sv-abar-pct').textContent); const m = /Attend next → ([\d.]+)% \(([+−]?[\d.]+)%\)\s*Miss next → ([\d.]+)% \(([+−]?[\d.]+)%\)/.exec(li.querySelector('.sv-next-full').textContent.replace(/\s+/g, ' ')); return !!m && cur + n(m[2]) === n(m[1]) && cur + n(m[4]) === n(m[3]); }));
   const ok = exp.length > 0 && JSON.stringify(exp) === JSON.stringify(got) && addUp;
   await page.shot(path.join(EVID, 'mode-all-courses-next.png'));
   return { ok, why: ok ? '' : `rows=${exp.length}/${got.length} equal=${JSON.stringify(exp) === JSON.stringify(got)} addsUpOnScreen=${addUp}` };
@@ -186,6 +187,7 @@ await toAll();
 // ── A4 ──────────────────────────────────────────────────────────────
 const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
 const reloadFresh = async () => { await page.run(() => location.reload()); await sleep(2500); await until(async () => page.run(() => !!document.querySelector('app-subject-wise-attendance select') && !!document.getElementById('sv-panel')), 15000, 300); await sleep(2500); await openPanel(); };
+const setAuto = (on) => store.run((on) => new Promise((r) => chrome.storage.local.set({ svyasaSettings: { autoCalendar: on } }, r)), on);   // start every calendar check from a known setting
 const clearDays = (code) => store.run((code) => new Promise((r) => chrome.storage.local.get('svyasaLedger', (o) => { const L = o.svyasaLedger; if (L && L.days) delete L.days[code]; chrome.storage.local.set({ svyasaLedger: L }, r); })), code);
 const clickLog = () => page.run(() => { window.__vk = window.__vk || { times: [] }; if (!window.__vkHooked) { window.__vkHooked = true; document.addEventListener('click', (e) => { if (!e.isTrusted) window.__vk.times.push(Date.now()); }, true); } window.__vk.times = []; });
 const clickTimes = () => page.run(() => window.__vk.times);
@@ -199,7 +201,7 @@ async function openCalendarFor(course) { await setSel(0, course.v); await until(
 await check('A4', 'Calendar auto-read: waits 2 s idle, >=400 ms between days, shows progress + Stop, fills every day, lists equal the page, nothing left open', async () => {
   A4course = (await readPage()).sels[0].opts.filter((o) => o.v.toLowerCase() !== 'all')[0];
   const code = A4course.v.split('|')[0].trim().toUpperCase();
-  await clearDays(code); await reloadFresh(); await clickLog();
+  await setAuto(true); await clearDays(code); await reloadFresh(); await clickLog();
   await openCalendarFor(A4course);        // from here the script clicks NOTHING until the extension has finished
   await sleep(1500);
   const early = (await clickTimes()).length;
@@ -252,7 +254,7 @@ await check('A4b', 'Calendar auto-read: a click during the run stops it, and it 
 
 await check('A4c', 'Auto-read OFF: the extension clicks nothing', async () => {
   const code = A4course.v.split('|')[0].trim().toUpperCase();
-  await clearDays(code); await reloadFresh();
+  await setAuto(true); await clearDays(code); await reloadFresh();
   const tick = async () => { const box = await page.run(() => { const e = document.getElementById('sv-autocal'); e.scrollIntoView({ block: 'center' }); const q = e.getBoundingClientRect(); return { x: q.x + q.width / 2, y: q.y + q.height / 2 }; }); await page.click(box.x, box.y); await sleep(500); };
   await tick();                                           // OFF
   const saved = (await getStore()).svyasaSettings?.autoCalendar === false;
