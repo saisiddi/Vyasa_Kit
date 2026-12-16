@@ -300,8 +300,8 @@
 .sv-count-n { font: 600 24px/1.15 var(--sv-sans); color: var(--c); }
 .sv-count-l { font-size: 12px; color: var(--sv-muted); }
 .sv-overall { font-size: 12px; color: var(--sv-muted); margin-bottom: 8px; }
-.sv-arow .sv-row-btn { display: grid; grid-template-columns: auto 1fr 72px 16px; gap: 12px; align-items: center; min-height: 48px; padding: 8px 12px; }
-.sv-arow .sv-badge { min-width: 48px; text-align: center; }
+.sv-arow .sv-row-btn { display: grid; grid-template-columns: 72px 1fr 72px 16px; gap: 12px; align-items: center; min-height: 48px; padding: 8px 12px; }
+.sv-arow .sv-badge { text-align: center; overflow: hidden; text-overflow: ellipsis; }
 .sv-abar { position: relative; display: block; height: 24px; border-radius: 6px; background: var(--sv-track); overflow: hidden; }
 .sv-abar-fill { position: absolute; top: 0; bottom: 0; left: 0; display: block; width: 0; background: var(--c); }
 .sv-abar .sv-bar-target { top: 0; height: 100%; width: 2px; }
