@@ -86,5 +86,20 @@ t('cards are read per .summary-card (value and label in separate elements), as o
 });
 t('cards: no taken/present card -> null', () => eq(k.svParseCards(makeDoc({ cards: ['75Attendance %'] })), null));
 
+t('calendar: a stuck list of an earlier day in ANOTHER row is ignored; the open cell\'s own row list is read', () => {
+  const cls = (...c) => ({ contains: (x) => c.includes(x) });
+  const title = (x) => ({ textContent: x });
+  const mkCell = (d, n, open) => ({ classList: cls('cal-in-month', 'cal-has-events', ...(open ? ['cal-open'] : [])), querySelector: (q) => ({ '.cal-day-number': { textContent: String(d) }, '.cal-day-badge': { textContent: String(n) } }[q] || null) });
+  const rowA = { contains: (x) => x === blockA }, rowB = { contains: (x) => x === blockB };
+  const blockA = { classList: cls('cal-open-day-events', 'ng-animating'), querySelectorAll: () => [title('Absent'), title('Absent')] }; // stale, other row
+  const blockB = { classList: cls('cal-open-day-events'), querySelectorAll: () => [title('Present'), title('Absent')] };            // the open day
+  const open = Object.assign(mkCell(9, 2, true), { closest: (q) => (q === '.cal-cell-row' ? { parentElement: rowB } : null) });
+  const doc = { querySelectorAll: (q) => (q === 'mwl-calendar-month-cell' ? [mkCell(2, 2, false), open] : q === '.cal-open-day-events' ? [blockA, blockB] : q === 'h1,h2,h3,h4,h5,h6,span,div,p' ? [{ children: [], textContent: 'December 2026' }] : []) };
+  const r = k.svReadCalendar(doc);
+  eq(r.days.map((x) => x.s), [null, 'PA']);
+  // no block in the open cell's row yet (still being drawn): nothing is guessed from another row
+  const doc2 = { querySelectorAll: (q) => (q === '.cal-open-day-events' ? [blockA] : doc.querySelectorAll(q)) };
+  eq(k.svReadCalendar(doc2).days.map((x) => x.s), [null, null]);
+});
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

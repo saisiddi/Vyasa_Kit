@@ -239,8 +239,13 @@ function svReadCalendar(doc) {
     if (m) { ym = { year: parseInt(m[2], 10), month: SV_MONTHS.indexOf(m[1].toLowerCase()) + 1 }; break; }
   }
   if (!ym) return null; // no year on screen: cannot date the days, so store nothing
-  // Angular can leave the block of an earlier day behind while it is still collapsing (class ng-animating / ng-leave); only settled blocks count.
-  const shown = Array.from(doc.querySelectorAll('.cal-open-day-events')).filter((b) => !(b.classList && (b.classList.contains('ng-animating') || b.classList.contains('ng-leave'))));
+  // The open day's list sits in the same row wrapper as the open cell. Angular can leave the block of an earlier day behind
+  // (stuck while collapsing), so only the block in the open cell's own row counts; without that structure, only settled blocks do.
+  const blocks = Array.from(doc.querySelectorAll('.cal-open-day-events'));
+  const openCell = cells.find((c) => c.classList.contains('cal-open'));
+  const rowWrap = openCell && typeof openCell.closest === 'function' ? (openCell.closest('.cal-cell-row') || {}).parentElement : null;
+  const own = rowWrap ? blocks.filter((x) => rowWrap.contains(x)) : [];
+  const shown = rowWrap ? own : blocks.filter((x) => !(x.classList && (x.classList.contains('ng-animating') || x.classList.contains('ng-leave'))));
   const statuses = shown.flatMap((b) => Array.from(b.querySelectorAll('.cal-event-title'))).map((e) => String(e.textContent || '').trim());
   const days = [];
   for (const c of cells) {
