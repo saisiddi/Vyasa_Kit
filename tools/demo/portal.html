@@ -35,7 +35,7 @@ function render() {
   else rows = MONTH_ROWS.map((n, i) => [n, 6 + i, 4 + i]);
   tb.innerHTML = rows.map((r) => `<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td></tr>`).join('');
   const T = rows.reduce((a, r) => a + r[1], 0), P = rows.reduce((a, r) => a + r[2], 0);
-  $('cards').innerHTML = [[Math.floor(P * 100 / T) + '%', 'Attendance %'], [T, '# of Classes Taken'], [P, '# of Classes Present'], [T - P, '# of Classes Absent'], [window.__na || 0, '# of Classes Not Applicable']].map(([n, l]) => `<div class="summary-card-item"><span>${n}</span><span>${l}</span></div>`).join('');
+  $('cards').innerHTML = [[Math.floor(P * 100 / T) + '%', 'Attendance %'], [T, '# of Classes Taken'], [P, '# of Classes Present'], [T - P, '# of Classes Absent'], [window.__na || 0, '# of Classes Not Applicable']].map(([n, l]) => `<div class="summary-card"><p class="text-end inactive-icon summary-card-item"><span class="fa fa-user"></span></p><p class="text-center summary-card-item">${n}</p><p class="text-center summary-card-item">${l}</p></div>`).join('');
   $('calwrap').innerHTML = '';
   if (c !== 'all' && m === 'calendar') drawCal();
 }

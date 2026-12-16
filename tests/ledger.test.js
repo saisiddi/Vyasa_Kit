@@ -134,14 +134,20 @@ t('panel markup: recent changes and the calendar record are labelled, escaped, a
   eq(k.svChangesHTML(k.svLedgerEmpty()), '');
   k.svMergeDays(L, 'AAA111', { year: 2026, month: 12, days: [{ d: 2, n: 2, s: 'PA' }, { d: 9, n: 1, s: null }] });
   const c = k.svCalendarHTML(L, 'AAA111', { year: 2026, month: 12, days: [] });
-  for (const x of ['seen on portal', 'Dec 2', 'Present, Absent', 'open this day to see', 'Saved on this device only']) if (!c.includes(x)) throw new Error('missing ' + x);
+  for (const x of ['seen on portal', 'Dec 2', 'Present, Absent', 'not read yet', 'Saved on this device only']) if (!c.includes(x)) throw new Error('missing ' + x);
   eq(k.svCalendarHTML(L, 'AAA111', null), '');
 });
-t('extension code is passive on the portal: no clicks, no synthetic events, no form submits', () => {
+t('extension code on the portal: only calendar day cells are ever clicked; no synthetic events, submits or network', () => {
   for (const f of ['content.js', 'detect-view.js', 'ledger.js', 'scores.js', 'shared.js']) {
     const src = read(f).replace(/^\s*\/\/.*$/gm, '');
-    for (const bad of ['.click(', 'dispatchEvent(', '.submit(', 'requestSubmit', 'XMLHttpRequest', 'fetch(', 'sendBeacon', 'WebSocket', 'eval(', 'new Function']) if (src.includes(bad)) throw new Error(f + ' uses ' + bad);
+    for (const bad of ['dispatchEvent(', '.submit(', 'requestSubmit', 'XMLHttpRequest', 'fetch(', 'sendBeacon', 'WebSocket', 'eval(', 'new Function']) if (src.includes(bad)) throw new Error(f + ' uses ' + bad);
+    if (f !== 'content.js' && src.includes('.click(')) throw new Error(f + ' clicks');
   }
+  // content.js: the only .click() targets are the open calendar day (c / o) and the day to restore, all taken from mwl-calendar-month-cell
+  const calls = read('content.js').replace(/^\s*\/\/.*$/gm, '').match(/[^\n]*\.click\([^\n]*/g) || [];
+  for (const line of calls) if (!/\bc\.click\(|\bo\.click\(|dayCells\(\)/.test(line)) throw new Error('unexpected click: ' + line.trim());
+  const c = read('content.js');
+  if (!c.includes("querySelector('mwl-calendar-month-cell.cal-open')") || !c.includes('mwl-calendar-month-cell.cal-in-month.cal-has-events')) throw new Error('day cell selectors changed');
 });
 t('content.js: every storage write sits behind the guard (writesAllowed) and the USN / Marks Card are never touched', () => {
   const c = read('content.js');

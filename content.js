@@ -230,6 +230,61 @@ function recordFull(data) {
   });
 }
 
+// ── Calendar auto-read ─────────────────────────────────────────────
+// Calendar View only shows how many classes a day had; Present/Absent appears when a day is opened. So the extension opens each day that
+// has classes itself (a toggle of the calendar's own day cell, nothing else on the page), reads the list, closes it, and restores what the
+// student had open. It stops at once if the student clicks or types, or changes the course/month. Once per course+month per page load.
+let calSyncing = false, calAbort = false, calSyncNote = '';
+const calTried = new Set();
+// a script-made click raises no pointerdown, so only the student's own input lands in calStop
+const calStop = () => { if (calSyncing) calAbort = true; };
+document.addEventListener('pointerdown', calStop, true);
+document.addEventListener('keydown', calStop, true);
+const calSleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const dayCells = () => Array.from(document.querySelectorAll('mwl-calendar-month-cell.cal-in-month.cal-has-events'));
+const dayNum = (c) => parseInt(c.querySelector('.cal-day-number')?.textContent, 10);
+const openDay = () => { const c = document.querySelector('mwl-calendar-month-cell.cal-open'); return c ? dayNum(c) : null; };
+
+async function syncCalendarDays(course, cal) {
+  if (calSyncing || !writesAllowed() || !isExtensionContextAlive()) return;
+  const tag = `${course}|${cal.year}-${cal.month}`;
+  if (calTried.has(tag)) return;
+  const held = (ledgerData && ledgerData.days[course]) || {};
+  const prefix = `${cal.year}-${svPad(cal.month)}-`;
+  const todo = cal.days.filter((d) => !d.s && !(held[prefix + svPad(d.d)] && held[prefix + svPad(d.d)].s && held[prefix + svPad(d.d)].n === d.n)).map((d) => d.d);
+  calTried.add(tag);
+  if (!todo.length) return;
+  calSyncing = true; calAbort = false; calSyncNote = 'Reading each day on the calendar. Click anywhere to stop.';
+  renderPanel();
+  const viewAtStart = svViewKey(svReadViewState(document));
+  const sameScreen = () => { const now = svReadCalendar(document); return now && now.year === cal.year && now.month === cal.month && svViewKey(svReadViewState(document)) === viewAtStart; };
+  const originallyOpen = openDay();
+  let finished = true;
+  try {
+    for (const d of todo) {
+      if (calAbort || !sameScreen()) { finished = false; break; }
+      const c = dayCells().find((x) => dayNum(x) === d);
+      if (!c) continue;
+      if (!c.classList.contains('cal-open')) c.click();
+      for (let i = 0; i < 14 && !calAbort; i++) {
+        await calSleep(150);
+        const now = svReadCalendar(document);
+        if (now && now.days.some((x) => x.d === d && x.s)) { recordCalendar(course, now); break; }
+      }
+    }
+  } finally {
+    // leave the calendar as the student had it
+    if (openDay() !== originallyOpen) {
+      const o = document.querySelector('mwl-calendar-month-cell.cal-open');
+      if (o) o.click();
+      if (originallyOpen !== null) { await calSleep(250); dayCells().find((x) => dayNum(x) === originallyOpen)?.click(); }
+    }
+    if (!finished) calTried.delete(tag); // try again on a later read
+    calSyncing = false; calSyncNote = '';
+    renderPanel();
+  }
+}
+
 function recordCalendar(course, cal) {
   calSeen = { course, cal };
   if (!writesAllowed() || !isExtensionContextAlive()) return;
@@ -274,7 +329,7 @@ function scanNow(explicit = false) {
   if (view === 'calendar') {
     const course = svFindSelects(before).course?.value.toUpperCase();
     const cal = svReadCalendar(document);
-    if (cal && course && svViewKey(svReadViewState(document)) === svViewKey(before)) recordCalendar(course, cal);
+    if (cal && course && svViewKey(svReadViewState(document)) === svViewKey(before)) { recordCalendar(course, cal); syncCalendarDays(course, cal); }
   } else calSeen = null;
   if (view !== 'all') return { found: false, changed: false, view, chart };
 
@@ -361,7 +416,7 @@ function noticeHTML() {
   if (isFilteredView(currentView) && viewData) {
     parts.push(svViewSectionHTML(viewData, svMatchSubject(viewData.courseName, svSanitize(attendanceData?.subjects)), attendanceData?.scrapedAt));
   }
-  if (currentView === 'calendar' && calSeen) parts.push(svCalendarHTML(ledgerData, calSeen.course, calSeen.cal));
+  if (currentView === 'calendar' && calSeen) parts.push(svCalendarHTML(ledgerData, calSeen.course, calSeen.cal, calSyncNote));
   parts.push(svChangesHTML(ledgerData));
   if (pendingData) {
     parts.push(`<div class="sv-notice sv-notice-ask" role="alert">

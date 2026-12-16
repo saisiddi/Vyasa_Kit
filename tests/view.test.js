@@ -5,7 +5,7 @@ const path = require('path');
 const { makeDoc, calCell, sel, COURSES, MODE_ALL, MODE_COURSE } = require('./fakedom');
 const read = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
 const k = vm.runInNewContext(read('shared.js') + '\n' + read('detect-view.js') +
-  '\n({ svReadViewState, svDetectView, svExpectedView, svViewKey, svGuard, svBadge, svViewFiltered, svWhen, svReadCalendar, svViewingText, svFindSelects })');
+  '\n({ svReadViewState, svDetectView, svExpectedView, svViewKey, svGuard, svBadge, svViewFiltered, svWhen, svReadCalendar, svViewingText, svFindSelects, svParseCards })');
 
 let pass = 0, fail = 0;
 function t(name, fn) { try { fn(); pass++; console.log('ok   ' + name); } catch (e) { fail++; console.log('FAIL ' + name + '\n     ' + e.message); } }
@@ -78,6 +78,13 @@ t('guard: decrease and course-set change are caught, growth is fine', () => {
   eq(k.svGuard(a, [{ code: 'AA', total: 11, present: 8 }]), 'set-changed');
   eq(k.svGuard(null, a), 'ok');
 });
+
+// Found live: the real portal splits each card into a value <p> and a label <p> inside one .summary-card
+t('cards are read per .summary-card (value and label in separate elements), as on the real portal', () => {
+  const d = makeDoc({ course: 1, mode: 0, labels: MON, cards: ['75Attendance %', '40# of Classes Taken', '30# of Classes Present', '10# of Classes Absent', '2# of Classes Not Applicable'] });
+  eq(k.svParseCards(d), { taken: 40, present: 30, absent: 10, notApplicable: 2 });
+});
+t('cards: no taken/present card -> null', () => eq(k.svParseCards(makeDoc({ cards: ['75Attendance %'] })), null));
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

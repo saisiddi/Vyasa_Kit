@@ -20,7 +20,9 @@ function makeDoc({ course = 0, mode = 0, labels = [], heads = ['Months', '# of C
     querySelector: (s) => (s.startsWith('div[aria-label') ? (table ? holder : null) : s === 'app-subject-wise-attendance' ? (noApp ? appSelects : appSelects) : s.startsWith('mwl-calendar') ? (cal ? {} : null) : null),
     querySelectorAll: (s) => {
       if (s === 'select') return selects;
-      if (s === '.summary-card-item') return cards.map(cell);
+      if (s === '.summary-card-item') { // real structure: an icon <p>, a value <p> and a label <p> per card, all inside one .summary-card
+        return cards.flatMap((c) => { const m = /^(\d+)\s*(.*)$/.exec(String(c)); const g = { textContent: String(c) }; const it = (t) => ({ textContent: t, children: [], closest: (q) => (q === '.summary-card' ? g : null) }); return m ? [it(''), it(m[1]), it(m[2])] : [it(String(c))]; });
+      }
       if (s === 'mwl-calendar-month-cell') return cal ? cal.cells : [];
       if (s === '.cal-open-day-events .cal-event-title') return cal && cal.open ? cal.open.map(cell) : [];
       if (/^h1,h2/.test(s)) return cal && cal.header ? [cell(cal.header)] : [];

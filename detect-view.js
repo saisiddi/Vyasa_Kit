@@ -102,8 +102,14 @@ function svPctDown(present, taken) {
 /** The month card totals (Taken / Present / Absent / Not Applicable) if the page's cards can be read; else null. */
 function svParseCards(doc) {
   const out = {};
+  // The real portal puts each card's value and label in two sibling <p class="summary-card-item"> inside one .summary-card, so read per card.
+  const groups = new Map();
   for (const el of Array.from(doc.querySelectorAll('.summary-card-item'))) {
-    const text = String(el.textContent || '').replace(/\s+/g, ' ').trim();
+    const g = (el.closest && el.closest('.summary-card')) || el;
+    groups.set(g, (groups.get(g) || '') + ' ' + String(el.textContent || ''));
+  }
+  for (const raw of groups.values()) {
+    const text = raw.replace(/\s+/g, ' ').trim();
     const num = text.match(/\d+/);
     if (!num) continue;
     const key = /not\s*applicable/i.test(text) ? 'notApplicable' : /absent/i.test(text) ? 'absent' : /taken/i.test(text) ? 'taken' : /present/i.test(text) ? 'present' : null;
