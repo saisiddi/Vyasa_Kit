@@ -438,7 +438,7 @@ function statusHTML() {
   const fresh = isLive && !svFreshness(ts).stale;
   const when = Number.isFinite(ts) ? svWhen(ts) : '';
   const label = fresh ? `Live, read at ${when}` : when ? `Saved copy, read at ${when}${isLive ? ', may be out of date' : ''}` : 'Nothing read yet';
-  return `<span class="sv-status ${fresh ? 'sv-status-live' : 'sv-status-stale'}" role="status" aria-label="${svEsc(label)}" title="${svEsc(label)}"><span class="sv-dot" aria-hidden="true"></span><span class="sv-status-time">${svEsc(when)}</span></span>`;
+  return `<span class="sv-status ${fresh ? 'sv-status-live' : 'sv-status-stale'}" role="status" aria-label="${svEsc(label)}" title="${svEsc(label)}"><span class="sv-sdot" aria-hidden="true"></span><span class="sv-status-time">${svEsc(when)}</span></span>`;
 }
 
 function headerHTML(withActions) {

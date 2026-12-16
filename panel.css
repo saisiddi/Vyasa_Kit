@@ -88,7 +88,7 @@
 
 /* ── Base for shared content ───────────────────────────────────── */
 .sv-root, .sv-root * { box-sizing: border-box; margin: 0; padding: 0; font-family: inherit; }
-.sv-root { background: var(--sv-bg); color: var(--sv-text); font: 400 13px/1.5 var(--sv-sans); font-variant-numeric: tabular-nums lining-nums; }
+.sv-root { overflow-wrap: anywhere; background: var(--sv-bg); color: var(--sv-text); font: 400 13px/1.5 var(--sv-sans); font-variant-numeric: tabular-nums lining-nums; }
 .sv-root ul, .sv-root ol { list-style: none; }
 :where(.sv-root) button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; text-align: inherit; }
 .sv-root ::selection, #sv-panel ::selection { background: var(--sv-cta); color: #fff; }
@@ -141,7 +141,7 @@
 .sv-counts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 16px; }
 .sv-count { background: color-mix(in srgb, var(--cf) 12%, var(--sv-surface)); border-radius: 12px; padding: 12px; display: grid; gap: 4px; align-content: start; }
 .sv-count-n { font: 500 18px/1.15 var(--sv-sans); color: var(--c); }
-.sv-count-l { font-size: 12px; color: var(--sv-text-2); }
+.sv-count-l { font-size: 12px; overflow-wrap: normal; color: var(--sv-text-2); }
 
 /* ── Subject rows ──────────────────────────────────────────────── */
 .sv-section-hdr { display: flex; align-items: baseline; justify-content: space-between; padding: 8px 0; }
