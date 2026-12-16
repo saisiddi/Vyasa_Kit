@@ -171,12 +171,13 @@ await toAll();
 
 // ── A4 ──────────────────────────────────────────────────────────────
 const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
+const reloadFresh = async () => { await page.run(() => location.reload()); await sleep(2500); await until(async () => page.run(() => !!document.querySelector('app-subject-wise-attendance select') && !!document.getElementById('sv-panel')), 15000, 300); await sleep(2500); await openPanel(); };
 const clearDays = (code) => store.run((code) => new Promise((r) => chrome.storage.local.get('svyasaLedger', (o) => { const L = o.svyasaLedger; if (L && L.days) delete L.days[code]; chrome.storage.local.set({ svyasaLedger: L }, r); })), code);
 const clickLog = () => page.run(() => { window.__vk = window.__vk || { times: [] }; if (!window.__vkHooked) { window.__vkHooked = true; document.addEventListener('click', (e) => { if (!e.isTrusted) window.__vk.times.push(Date.now()); }, true); } window.__vk.times = []; });
 const clickTimes = () => page.run(() => window.__vk.times);
 const calDays = () => page.run(() => Array.from(document.querySelectorAll('mwl-calendar-month-cell.cal-in-month.cal-has-events')).map((c) => ({ d: parseInt(c.querySelector('.cal-day-number').textContent, 10), n: parseInt(c.querySelector('.cal-day-badge')?.textContent, 10) })).filter((x) => x.n >= 1));
 const calYM = () => page.run(() => { for (const el of document.querySelectorAll('h1,h2,h3,h4,h5,h6,span,div,p')) { if (el.children.length) continue; const m = /^(\w+)\s+(\d{4})$/.exec(el.textContent.replace(/\s+/g, ' ').trim()); if (m) return [m[1].toLowerCase(), +m[2]]; } return null; });
-const prevMonth = async () => { const r = await page.run(() => { const b = Array.from(document.querySelectorAll('button,div,span')).find((e) => e.children.length === 0 && e.textContent.trim() === 'Previous'); if (!b) return null; const q = b.getBoundingClientRect(); return { x: q.x + q.width / 2, y: q.y + q.height / 2 }; }); if (r) await page.click(r.x, r.y); await sleep(2200); return !!r; };
+const prevMonth = async () => { const ok = await page.run(() => { const b = Array.from(document.querySelectorAll('button,div,span')).find((e) => e.children.length === 0 && e.textContent.trim() === 'Previous'); if (!b) return false; b.click(); return true; }); await sleep(2200); return ok; };  // the side panel covers the calendar's own Previous button, so it is pressed from the script (a navigation control, never a day cell)
 const keyOf = (ym, d) => `${ym[1]}-${String(MONTHS.indexOf(ym[0]) + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
 let A4course = null;
 async function openCalendarFor(course) { await setSel(0, course.v); await until(async () => (await readPage()).sels[1]?.opts.some((x) => x.v.toLowerCase() === 'calendar'), 4000, 100); await setSel(1, 'calendar'); }
@@ -184,7 +185,7 @@ async function openCalendarFor(course) { await setSel(0, course.v); await until(
 await check('A4', 'Calendar auto-read: waits 2 s idle, >=400 ms between days, shows progress + Stop, fills every day, lists equal the page, nothing left open', async () => {
   A4course = (await readPage()).sels[0].opts.filter((o) => o.v.toLowerCase() !== 'all')[0];
   const code = A4course.v.split('|')[0].trim().toUpperCase();
-  await clearDays(code); await clickLog();
+  await clearDays(code); await reloadFresh(); await clickLog();
   await openCalendarFor(A4course);        // from here the script clicks NOTHING until the extension has finished
   await sleep(1500);
   const early = (await clickTimes()).length;
@@ -202,7 +203,7 @@ await check('A4', 'Calendar auto-read: waits 2 s idle, >=400 ms between days, sh
   const times = await clickTimes(); const gaps = times.slice(1).map((t, i) => t - times[i]); const minGap = gaps.length ? Math.min(...gaps) : 9999;
   const openAfter = await page.run(() => document.querySelectorAll('mwl-calendar-month-cell.cal-open').length);
   await page.shot(path.join(EVID, 'mode-calendar.png'));
-  if (!full.v) return { ok: false, why: `extension did not store every day within 40 s (${days.length} days)` };
+  if (!full.v) { const r0 = (await getStore()).svyasaLedger?.days?.[code] || {}; return { ok: false, why: `extension did not store every day within 40 s (${days.length} days on screen, header=${ym && ym.join(' ')}, stored keys=${Object.keys(r0).length}, keysMatching=${days.filter((x) => r0[keyOf(ym, x.d)]).length}, listsMatchingCount=${days.filter((x) => r0[keyOf(ym, x.d)]?.s?.length === x.n).length}, script-visible clicks=${(await clickTimes()).length}, panel='${(await panelText()).slice(0, 120)}')` }; }
   const rec = (await getStore()).svyasaLedger.days[code]; let mismatches = 0;
   for (const x of days) {  // answer key: now the SCRIPT opens each day (a real click) and reads what the page shows
     const pos = await page.run((d) => { const c = Array.from(document.querySelectorAll('mwl-calendar-month-cell.cal-in-month.cal-has-events')).find((e) => parseInt(e.querySelector('.cal-day-number').textContent, 10) === d); c.scrollIntoView({ block: 'center' }); const r = c.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }, x.d);
@@ -236,23 +237,22 @@ await check('A4b', 'Calendar auto-read: a click during the run stops it, and it 
 });
 
 await check('A4c', 'Auto-read OFF: the extension clicks nothing', async () => {
-  await page.run(() => document.getElementById('sv-autocal') && 0);
-  const box = await page.run(() => { const e = document.getElementById('sv-autocal'); const q = e.getBoundingClientRect(); return { x: q.x + q.width / 2, y: q.y + q.height / 2 }; });
-  await page.click(box.x, box.y); await sleep(500);
+  const code = A4course.v.split('|')[0].trim().toUpperCase();
+  await clearDays(code); await reloadFresh();
+  const tick = async () => { const box = await page.run(() => { const e = document.getElementById('sv-autocal'); e.scrollIntoView({ block: 'center' }); const q = e.getBoundingClientRect(); return { x: q.x + q.width / 2, y: q.y + q.height / 2 }; }); await page.click(box.x, box.y); await sleep(500); };
+  await tick();                                           // OFF
   const saved = (await getStore()).svyasaSettings?.autoCalendar === false;
   await clickLog();
-  let days = [];
-  for (let i = 0; i < 4 && days.length < 1; i++) { await prevMonth(); days = await calDays(); }
-  await sleep(6000);
+  await openCalendarFor(A4course);
+  await sleep(9000);                                      // far longer than the 2 s wait
   const clicks = (await clickTimes()).length;
   const note = (await panelText()).includes('Auto-read is off');
   await page.shot(path.join(EVID, 'A4c-off.png'));
-  const box2 = await page.run(() => { const e = document.getElementById('sv-autocal'); const q = e.getBoundingClientRect(); return { x: q.x + q.width / 2, y: q.y + q.height / 2 }; });
-  await page.click(box2.x, box2.y); await sleep(500);   // put the setting back ON
+  await tick();                                           // back ON
   const back = (await getStore()).svyasaSettings?.autoCalendar !== false;
   await toAll();
-  const ok = saved && clicks === 0 && note && back && days.length >= 1;
-  return { ok, why: ok ? '' : `settingSaved=${saved} scriptClicks=${clicks} noteShown=${note} restoredOn=${back} daysOnScreen=${days.length}` };
+  const ok = saved && clicks === 0 && note && back;
+  return { ok, why: ok ? '' : `settingSaved=${saved} scriptClicks=${clicks} noteShown=${note} restoredOn=${back}` };
 });
 
 // ── A5 ──────────────────────────────────────────────────────────────

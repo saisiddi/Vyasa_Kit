@@ -239,7 +239,9 @@ function svReadCalendar(doc) {
     if (m) { ym = { year: parseInt(m[2], 10), month: SV_MONTHS.indexOf(m[1].toLowerCase()) + 1 }; break; }
   }
   if (!ym) return null; // no year on screen: cannot date the days, so store nothing
-  const statuses = Array.from(doc.querySelectorAll('.cal-open-day-events .cal-event-title')).map((e) => String(e.textContent || '').trim());
+  // Angular can leave the block of an earlier day behind while it is still collapsing (class ng-animating / ng-leave); only settled blocks count.
+  const shown = Array.from(doc.querySelectorAll('.cal-open-day-events')).filter((b) => !(b.classList && (b.classList.contains('ng-animating') || b.classList.contains('ng-leave'))));
+  const statuses = shown.flatMap((b) => Array.from(b.querySelectorAll('.cal-event-title'))).map((e) => String(e.textContent || '').trim());
   const days = [];
   for (const c of cells) {
     if (!c.classList.contains('cal-in-month') || !c.classList.contains('cal-has-events')) continue;

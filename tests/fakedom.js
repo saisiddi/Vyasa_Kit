@@ -25,6 +25,7 @@ function makeDoc({ course = 0, mode = 0, labels = [], heads = ['Months', '# of C
       }
       if (s === 'mwl-calendar-month-cell') return cal ? cal.cells : [];
       if (s === '.cal-open-day-events .cal-event-title') return cal && cal.open ? cal.open.map(cell) : [];
+      if (s === '.cal-open-day-events') return cal && cal.open ? [{ querySelectorAll: (q) => (q === '.cal-event-title' ? cal.open.map(cell) : []) }] : [];
       if (/^h1,h2/.test(s)) return cal && cal.header ? [cell(cal.header)] : [];
       return [];
     },
