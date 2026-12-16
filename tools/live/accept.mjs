@@ -225,6 +225,7 @@ await check('A4', 'Calendar auto-read: waits 2 s idle, >=400 ms between days, sh
   await page.shot(path.join(EVID, 'mode-calendar.png'));
   if (!full.v) { const r0 = (await getStore()).svyasaLedger?.days?.[code] || {}; return { ok: false, why: `extension did not store every day within 40 s (${days.length} days on screen, header=${ym && ym.join(' ')}, stored keys=${Object.keys(r0).length}, keysMatching=${days.filter((x) => r0[keyOf(ym, x.d)]).length}, listsMatchingCount=${days.filter((x) => r0[keyOf(ym, x.d)]?.s?.length === x.n).length}, script-visible clicks=${(await clickTimes()).length}, panel='${(await panelText()).slice(0, 120)}')` }; }
   const rec = (await getStore()).svyasaLedger.days[code]; let mismatches = 0; var A4dbg;
+  await page.run(() => { const t = document.getElementById('sv-toggle'); if (!document.getElementById('sv-panel').classList.contains('sv-panel-hidden')) t.click(); }); await sleep(500); // the browser window can be narrow: the side panel must not cover the cells the script clicks
   for (const x of days) {  // answer key: now the SCRIPT opens each day (a real click) and reads what the page shows
     const pos = await page.run((d) => { const c = Array.from(document.querySelectorAll('mwl-calendar-month-cell.cal-in-month.cal-has-events')).find((e) => parseInt(e.querySelector('.cal-day-number').textContent, 10) === d); c.scrollIntoView({ block: 'center' }); const r = c.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }, x.d);
     await page.click(pos.x, pos.y); await sleep(900);
@@ -233,6 +234,7 @@ await check('A4', 'Calendar auto-read: waits 2 s idle, >=400 ms between days, sh
     const again = await page.run(() => { const q = document.querySelector('mwl-calendar-month-cell.cal-open')?.getBoundingClientRect(); return q && { x: q.x + q.width / 2, y: q.y + q.height / 2 }; });
     if (again) { await page.click(again.x, again.y); await until(async () => !(await page.run(() => document.querySelector('mwl-calendar-month-cell.cal-open'))), 2000, 200); }
   }
+  await openPanel();
   const ok = early === 0 && minGap >= 400 && openAfter === 0 && mismatches === 0 && sawProgress && sawStop && times.length >= days.length;
   return { ok, note: `${days.length} days, ${times.length} script clicks, smallest gap ${minGap} ms`, why: ok ? '' : `clicksInFirst1.5s=${early} minGap=${minGap} openAfter=${openAfter} mismatches=${mismatches}/${days.length} progressLine=${sawProgress} ${(A4dbg || []).slice(0, 3).join(' | ')} stopButton=${sawStop}` };
 });

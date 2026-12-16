@@ -63,4 +63,8 @@ t('stale badge: re-checked on popup open and portal page load by message (no tim
   if (!read('popup.js').includes("type: 'vk-recheck'") || !read('content.js').includes("type: 'vk-recheck'")) throw new Error('popup or content script does not send the re-check');
   if (/setInterval|setTimeout|alarms/.test(bg) || (m.permissions || []).includes('alarms')) throw new Error('timer or alarms used');
 });
+t('release: the CHANGELOG top entry equals the manifest version', () => {
+  const v = JSON.parse(read('manifest.json')).version, top = /^## (\d+\.\d+\.\d+)/m.exec(read('CHANGELOG.md'));
+  if (!top || top[1] !== v) throw new Error(`manifest ${v} vs CHANGELOG ${top && top[1]}`);
+});
 console.log(`${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
