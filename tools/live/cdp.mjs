@@ -30,6 +30,7 @@ export async function connect(port = 9333) {
     },
     async shot(file) { const r = await send('Page.captureScreenshot', { format: 'png' }, sessionId); fs.writeFileSync(file, Buffer.from(r.data, 'base64')); },
     async click(x, y) {
+      await send('Page.bringToFront', {}, sessionId); // a background tab ignores mouse input (the checks also open extension pages)
       await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y }, sessionId);
       await send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', buttons: 1, clickCount: 1 }, sessionId);
       await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', buttons: 0, clickCount: 1 }, sessionId);
