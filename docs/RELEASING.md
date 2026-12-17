@@ -18,7 +18,7 @@ The scripts read these values and never print them. `cws.env` patterns are also 
 
 ## `scripts/publish.sh`
 
-1. Refuses to run unless: the credentials file exists with all five values; the current branch is `main`; the working tree is clean; the manifest version has a git tag `v<version>`; and `dist/vyasa-kit-<version>.zip` exists (build it with `bash scripts/package.sh`).
+1. Refuses to run unless: the credentials file exists with all five values; the current branch is `main`; the working tree is clean; the manifest version has a git tag `v<version>` that points at HEAD; `dist/vyasa-kit-<version>.zip` exists (build it with `bash scripts/package.sh`); and the zip is not older than the HEAD commit and its `manifest.json` version equals the tag version.
 2. Uploads the zip and shows the result.
 3. Asks `Submit <version> for review? (y/N)`. Only `y` publishes. Anything else leaves the upload as a draft. There is no auto-publish.
 
