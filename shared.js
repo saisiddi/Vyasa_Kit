@@ -35,6 +35,11 @@ function svIcon(name, size = 16) {
   return `<svg class="sv-i" viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="${SV_ICONS[name]}"/></svg>`;
 }
 
+/** The Vyasa Kit mark, inline. Same drawing as assets/logo.svg (the source for the PNG icons); decorative, so aria-hidden. */
+function svLogo(size = 28) {
+  return `<svg class="sv-logo" viewBox="0 0 128 128" width="${size}" height="${size}" aria-hidden="true" focusable="false"><rect width="128" height="128" rx="28" fill="#17171a"/><circle cx="64" cy="64" r="36" fill="none" stroke="#3a3a42" stroke-width="10"/><circle cx="64" cy="64" r="36" fill="none" stroke="#1D9E75" stroke-width="10" stroke-linecap="round" stroke-dasharray="169.65 226.19" transform="rotate(-90 64 64)"/><path d="M50 65l10 10 19-22" fill="none" stroke="#f1f1f4" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+}
+
 function svEsc(s) {
   return String(s).replace(/[&<>"']/g, (c) => (
     { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
@@ -55,7 +60,8 @@ function svSanitize(input) {
       const total = Math.round(Number(s.total));
       const present = Math.round(Number(s.present));
       if (!name || !Number.isFinite(present) || !Number.isFinite(total) || total <= 0 || present < 0) return null;
-      return { name, code, present: Math.min(present, total), total };
+      const w = Math.round(Number(s.weight)); // classes one period counts for (lab / double period), only if the data says so
+      return { name, code, present: Math.min(present, total), total, ...(w >= 2 && w <= 4 ? { weight: w } : {}) };
     })
     .filter(Boolean);
 }
@@ -70,7 +76,7 @@ function svStats(present, total) {
   if (!(total > 0)) return { pct: 0, canBunk: 0, needToAttend: 0, status: 'safe', margin: 0 };
   const M = MIN_PERCENT;
   const meets = 100 * present >= M * total;
-  const raw = Math.round((present / total) * 1000) / 10;
+  const raw = Math.floor((1000 * present) / total) / 10; // truncated like every other percentage shown
   const canBunk = meets ? Math.floor((100 * present) / M) - total : 0;
   const needToAttend = meets ? 0 : Math.ceil((M * total - 100 * present) / (100 - M));
   return {
@@ -79,7 +85,7 @@ function svStats(present, total) {
     canBunk,
     needToAttend,
     margin: canBunk > 0 ? canBunk : -needToAttend, // +n = can skip, −n = must attend
-    status: meets ? (raw >= M + 10 ? 'safe' : 'edge') : raw >= M - 10 ? 'warn' : 'danger',
+    status: meets ? (100 * present >= (M + 10) * total ? 'safe' : 'edge') : 100 * present >= (M - 10) * total ? 'warn' : 'danger',
   };
 }
 
@@ -90,6 +96,25 @@ function svImpact(present, total) {
   const r = (x) => Math.round(x * 1000) / 10; // one decimal, in points
   return { attend: r((present + 1) / (total + 1) - now), miss: r(present / (total + 1) - now) };
 }
+/**
+ * Effect of the next period on one subject. w = classes the period counts for (1 unless the data says otherwise).
+ * Percentages are cut (never rounded up) to one decimal, as everywhere else in the panel. The delta is the
+ * difference of those SHOWN numbers, in whole tenths, so current + delta = new always adds up on screen.
+ * dropsBelow: meets the threshold now, but missing the next period would put it below (integers: 100a < M(t+w)).
+ */
+function svNext(a, t, w = 1) {
+  if (!(t > 0)) return { none: true };
+  const wt = w >= 1 ? Math.round(w) : 1;
+  const tenths = (p, q) => Math.floor((p * 1000) / q); // truncated, in tenths of a percent
+  const cur = tenths(a, t), up = tenths(a + wt, t + wt), down = tenths(a, t + wt);
+  return {
+    none: false, w: wt,
+    attend: (up - cur) / 10, attendTo: up / 10,
+    miss: (down - cur) / 10 + 0, missTo: down / 10, // + 0 turns -0 into 0
+    dropsBelow: 100 * a >= MIN_PERCENT * t && 100 * a < MIN_PERCENT * (t + wt),
+  };
+}
+
 const svPts = (n) => (Math.abs(n) < 0.05 ? '0%' : `${n > 0 ? '+' : '\u2212'}${Math.abs(n).toFixed(1)}%`);
 
 function svAbbr(sub) {
@@ -269,7 +294,7 @@ function svBadge(input, rule = ATTENDANCE_RULE, opts = {}) {
   const v = svVerdict(input, rule);
   if (v.kind === 'none') return { text: '', color: '#6b7280', title: 'Vyasa Kit (Unofficial)' };
   const { head, sub } = svVerdictHTML(v, true);
-  const note = Number.isFinite(opts.filteredFrom) ? `Filtered view on the portal: showing your last full data from ${svWhen(opts.filteredFrom)}. ` : '';
+  const note = Number.isFinite(opts.filteredFrom) ? `Filtered view on the portal: showing your last full read from ${svWhen(opts.filteredFrom)}. ` : '';
   const title = `${note}${head}. ${sub}`;
   // Muted (grey) while a filtered view is on screen: these are the last verified full numbers.
   if (note) return { text: svBadge(input, rule).text, color: '#6b7280', title };
@@ -374,9 +399,9 @@ function svApplyWidths(root) {
   root.style.setProperty('--sv-p3', rulerPos(MIN_PERCENT + 10).toFixed(2));
   root.style.setProperty('--sv-min', String(MIN_PERCENT));
   root.querySelectorAll('[data-cols]').forEach((el) => { el.style.gridTemplateColumns = el.dataset.cols.split(' ').map((x) => `${x}fr`).join(' '); });
-  root.querySelectorAll('[data-w]').forEach((el) => { el.style.width = `${el.dataset.w}%`; });
+  root.querySelectorAll('[data-w]').forEach((el) => { el.style.setProperty('--w', String(Number(el.dataset.w) / 100)); }); // bars scale from the left (transform), never animate width
   root.querySelectorAll('[data-l]').forEach((el) => { el.style.left = `${el.dataset.l}%`; });
-  root.querySelectorAll('[data-t]').forEach((el) => { el.style.top = `${el.dataset.t}px`; });
+  root.querySelectorAll('.sv-pin[data-t]').forEach((el) => { el.style.top = `${el.dataset.t}px`; });
   root.querySelectorAll('[data-h]').forEach((el) => { el.style.height = `${el.dataset.h}px`; });
   root.querySelectorAll('[data-i]').forEach((el) => { el.style.setProperty('--i', el.dataset.i); });
 }
@@ -431,9 +456,21 @@ function svBind(root) {
   });
 }
 
+// ── Per-subject line, used by the course mode (modes.js) ───────────
+function svSubjectLine(sub) {
+  const st = svStats(sub.present, sub.total);
+  const pts = `${sub.present} of ${sub.total} attended · ${st.pct}%`;
+  const verdict = st.margin > 0
+    ? `Can skip ${st.margin} more ${svPlural(st.margin, 'class', 'classes')}`
+    : st.margin < 0
+      ? `Attend ${-st.margin} more ${svPlural(-st.margin, 'class', 'classes')} to reach ${MIN_PERCENT}%`
+      : `At ${MIN_PERCENT}%: no spare classes`;
+  return { pts, verdict };
+}
+
 // ── Clear saved data ───────────────────────────────────────────────
 /** Every storage key this extension owns. Clearing removes all of them. */
-const SV_DATA_KEYS = ['svyasaAttendance', 'svyasaView'];
+const SV_DATA_KEYS = ['svyasaAttendance', 'svyasaView', 'svyasaLedger', 'svyasaGuard', 'svyasaScores'];
 /** "v1.1.7", read from the manifest so it can never drift from the real version. */
 const svVersion = () => {
   try { return 'v' + chrome.runtime.getManifest().version; } catch (_) { return ''; }
@@ -445,7 +482,9 @@ const SV_CLEAR_NOTE_SHORT = "Clears this extension's saved data on this browser 
 
 /** The one clear action, used by both the popup and the panel. Listeners in every tab react to the removal. */
 function svClearData() {
-  chrome.storage.local.remove(SV_DATA_KEYS);
+  const run = () => new Promise((resolve) => chrome.storage.local.remove(SV_DATA_KEYS, resolve));
+  // same lock as ledger writes: a write that is already running finishes first, so it cannot land after the clear
+  return typeof navigator !== 'undefined' && navigator.locks ? navigator.locks.request('svyasa-ledger', run) : run();
 }
 
 /** Two-step button: first click arms it, a second click within `delay` ms runs `clear`; otherwise it reverts. */
@@ -473,8 +512,8 @@ function svClearGate() {
     isBlocked: () => blocked,
     // call with chrome.storage.onChanged `changes`; true if this was a clear (data key removed)
     onChange(changes) {
-      const c = changes && changes.svyasaAttendance;
-      if (c && c.newValue === undefined) { blocked = true; return true; }
+      const gone = changes && SV_DATA_KEYS.some((k) => changes[k] && changes[k].newValue === undefined && changes[k].oldValue !== undefined);
+      if (gone) { blocked = true; return true; }
       return false;
     },
     release() { blocked = false; },

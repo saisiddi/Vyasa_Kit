@@ -14,7 +14,7 @@
     listeners.forEach((f) => f(c, 'local'));
   });
   window.chrome = {
-    runtime: { id: 'demo-harness', getManifest: () => window.__MANIFEST, lastError: undefined },
+    runtime: { id: 'demo-harness', getManifest: () => window.__MANIFEST, lastError: undefined, getURL: (p) => '/' + p, sendMessage: (m) => { window.__lastMsg = m; } },
     storage: {
       local: {
         get(keys, cb) { const out = {}; keysOf(keys).forEach((k) => { const v = read(k); if (v !== undefined) out[k] = v; }); setTimeout(() => cb && cb(out), 0); },

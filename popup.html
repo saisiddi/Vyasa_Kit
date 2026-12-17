@@ -6,18 +6,19 @@
   <title>Vyasa Kit (Unofficial)</title>
   <link rel="stylesheet" href="panel.css" />
   <style>
-    body { width: 380px; max-height: 600px; overflow-y: auto; background: #120d0e; scrollbar-width: thin; scrollbar-color: #33272a #120d0e; }
+    body { width: 380px; max-height: 600px; overflow-y: auto; background: var(--sv-bg); color: var(--sv-text); scrollbar-width: thin; scrollbar-color: var(--sv-border) var(--sv-bg); }
     .sv-header { position: static; }
   </style>
 </head>
 <body class="sv-root">
   <header class="sv-header">
-    <div class="sv-header-top">
-      <div>
+    <div class="sv-hrow">
+      <svg class="sv-logo" viewBox="0 0 128 128" width="28" height="28" aria-hidden="true" focusable="false"><rect width="128" height="128" rx="28" fill="#17171a"/><circle cx="64" cy="64" r="36" fill="none" stroke="#3a3a42" stroke-width="10"/><circle cx="64" cy="64" r="36" fill="none" stroke="#1D9E75" stroke-width="10" stroke-linecap="round" stroke-dasharray="169.65 226.19" transform="rotate(-90 64 64)"/><path d="M50 65l10 10 19-22" fill="none" stroke="#f1f1f4" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <div class="sv-hid">
         <h1 class="sv-title">Vyasa Kit</h1>
-        <div class="sv-subtitle">Unofficial · for the S-VYASA ERP · by Kalmadi Saisiddi</div>
+        <div class="sv-ctx">Unofficial · for the S-VYASA ERP</div>
       </div>
-      <button class="sv-btn" id="open-portal" type="button">Open portal</button>
+      <div class="sv-hright"><button class="sv-btn" id="open-portal" type="button">Open portal</button></div>
     </div>
     <div class="sv-header-meta" id="updated" role="status" aria-live="polite"></div>
   </header>
@@ -36,6 +37,10 @@
   <footer class="sv-footer" id="version-footer">Unofficial · not affiliated with S-VYASA</footer>
 
   <script src="shared.js"></script>
+  <script src="detect-view.js"></script>
+  <script src="ledger.js"></script>
+  <script src="scores.js"></script>
+  <script src="modes.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>

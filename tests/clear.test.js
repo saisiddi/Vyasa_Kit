@@ -35,7 +35,9 @@ const SAMPLE = { subjects: [{ name: 'AA', code: 'AA', present: 5, total: 8 }], s
 t('keys: SV_DATA_KEYS covers every svyasa* storage key used by the extension code', () => {
   const used = new Set();
   for (const f of ['content.js', 'popup.js', 'background.js']) for (const m of read(f).matchAll(/['"](svyasa\w+)['"]|\b(svyasa\w+)\s*:/g)) used.add(m[1] || m[2]);
-  for (const key of used) if (!k.SV_DATA_KEYS.includes(key)) throw new Error('not cleared: ' + key);
+  // svyasaSettings is the student's preference (Auto-read calendar days), not saved student data: Clear leaves it alone on purpose
+  for (const key of used) if (key !== 'svyasaSettings' && !k.SV_DATA_KEYS.includes(key)) throw new Error('not cleared: ' + key);
+  if (k.SV_DATA_KEYS.includes('svyasaSettings')) throw new Error('the preference must survive Clear');
   if (!used.has('svyasaAttendance') || !used.has('svyasaView')) throw new Error('scan found nothing');
 });
 t('popup.js wires the button to svBindClear + svClearData', () => {
@@ -117,7 +119,7 @@ t('the page saving its own data does not trip the gate', () => {
 });
 t('content.js uses the gate in commit, reportView, scanNow and pagehide, and clears memory on change', () => {
   const c = read('content.js');
-  for (const s of ['if (!clearGate.isBlocked()) safeStorageSet({ svyasaAttendance', 'if (clearGate.isBlocked()) return;', 'scanNow(explicit = false)', 'scanNow(true)', '!clearGate.isBlocked() && safeStorageSet', 'attendanceData = null;', 'pendingData = null;']) {
+  for (const s of ['if (writesAllowed()) { safeStorageSet({ svyasaAttendance', 'if (clearGate.isBlocked()) return;', 'scanNow(explicit = false)', 'scanNow(true)', '!clearGate.isBlocked() && safeStorageSet', 'attendanceData = null;', 'pendingData = null;']) {
     if (!c.includes(s)) throw new Error('missing in content.js: ' + s);
   }
 });
@@ -171,5 +173,10 @@ t('short panel note is the specified wording', () => {
   eq(panelEnv(fakeStorage({})).ctx.SV_CLEAR_NOTE_SHORT, "Clears this extension's saved data on this browser only. If you share this computer, log out and clear it when done.");
 });
 
+t('clear gate trips when only scores or the ledger were saved (no attendance record)', () => {
+  const g = k.svClearGate();
+  eq(g.onChange({ svyasaScores: { oldValue: { a: 1 } } }), true); eq(g.isBlocked(), true); g.release();
+  eq(g.onChange({ svyasaLedger: { oldValue: { v: 1 }, newValue: { v: 1 } } }), false); eq(g.isBlocked(), false);
+});
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

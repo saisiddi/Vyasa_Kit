@@ -1,34 +1,35 @@
-# Chrome Web Store — Privacy practices tab
+# Chrome Web Store — Privacy practices tab (version 1.2.0)
 
-Privacy policy URL: `https://saisiddi.github.io/Vyasa_Kit/privacy.html` (live, checked: HTTP 200).
+Privacy policy URL: `https://saisiddi.github.io/Vyasa_Kit/privacy.html` (must show the 2026-12-16 text before submission: it is served from `main` /docs, so the policy only goes live when `docs/privacy.html` reaches `main`; check HTTP 200 and the date first).
 
 ## Single purpose
-Show S-VYASA students their attendance percentage and how many classes they can skip, or must attend, to stay at the 75% requirement, using the figures already displayed on the S-VYASA student portal.
+Show S-VYASA students where their attendance stands against the 75% requirement, how many classes they can skip or must attend, and their CIA marks and University Exam results, using only the pages the student is already viewing on the S-VYASA student portal.
 
 ## Permission justifications
-**storage** — Saves the attendance figures read from the portal in `chrome.storage.local` so the toolbar popup and badge can show them without reopening the portal. Data never leaves the device.
+**storage** — Saves what the extension reads from the student's own portal pages (attendance figures and history, calendar Present/Absent records, CIA and University Exam values, a salted hash of the display name, and one setting) in `chrome.storage.local`, so the panel, the toolbar popup and the toolbar badge can show them. Data never leaves the device. The student can remove it with "Clear saved data".
 
-**Host access (content script match `https://svyasauniversity.dhi-edu.com/svyasa_svyasa/*`; no `host_permissions` requested)** — Reads the attendance chart's data table on the student's own My Attendance page and draws the calculator panel on that page. The extension runs on this one path only, makes no network requests, and does not modify portal data.
+**Host access (content script match `https://svyasauniversity.dhi-edu.com/svyasa_svyasa/*`; no `host_permissions` requested)** — Reads the My Attendance, CIA Overall and University Exam pages the student is viewing and draws the panel on them. On Calendar View it opens the day cells of the student's own calendar (a click on the cell, the same as the student doing it) to read Present or Absent. It never presses Submit, Save or any other button, makes no network requests of its own, and the calendar auto-read can be turned off in the panel ("Auto-read calendar days").
 
-**Remote code** — No. All code ships in the package. (No `web_accessible_resources`, no page-script injection.)
+**Remote code** — No. All code ships in the package: no `eval`, no remote scripts, no `web_accessible_resources`, no page-script injection, no external fonts or images.
 
-Not requested: `tabs`, `activeTab`, `cookies`, `scripting`, `<all_urls>`. (The popup's "Open portal" button uses `chrome.tabs.create`, which needs no permission.)
+Not requested: `tabs`, `activeTab`, `cookies`, `scripting`, `alarms`, `<all_urls>`. (The popup's "Open portal" button uses `chrome.tabs.create`, which needs no permission. The toolbar badge's 3-day staleness check runs when the popup opens or a portal page loads, by an internal message, with no timer or alarm.)
 
-## Data usage checkboxes
-- **Website content: CHECK.**
-- Everything else (PII, health, financial, authentication, personal communications, location, web history, user activity): leave unchecked.
+## Data usage boxes (exact)
+Tick:
+- **Personally identifiable information** — the extension reads and keeps the student's own academic record (attendance, CIA marks, exam grades) and a salted hash of their display name. The name itself is not stored.
+- **Website content** — the text and tables of the portal pages it reads.
 
-Why "Website content": the extension reads text from a web page (attendance counts and course names) and keeps it. It stays on the device and is never transmitted, and Chrome may not even count local-only data as "collected", but I could not verify the current wording of that rule. Disclosing it costs nothing and removes any mismatch if a reviewer reads the code. Do not check PII: no names, IDs or credentials are read. (The policy tells users that dropdown text may be stored as a subject name.)
+Leave unticked: Health information, Financial and payment information, Authentication information (it never reads or stores a password, cookie or token), Personal communications, Location, Web history, User activity (no keystrokes, clicks or scrolling are recorded or sent).
+
+All data stays on the device; none is transmitted, sold or shared. If the store form wants a purpose for each ticked box: "App functionality" only; leave Analytics, Developer communications, Marketing and Personalization empty.
 
 ## Certifications (all true; tick all three)
 1. I do not sell or transfer user data to third parties, outside of the approved use cases.
 2. I do not use or transfer user data for purposes that are unrelated to my item's single purpose.
 3. I do not use or transfer user data to determine creditworthiness or for lending purposes.
 
-## GitHub Pages (done)
-Repo: https://github.com/saisiddi/Vyasa_Kit (public). Pages serves `main` /docs. Privacy URL: `https://saisiddi.github.io/Vyasa_Kit/privacy.html` (HTTP 200 checked). Policy edits go in `docs/privacy.html` and `PRIVACY.md` together, then push.
-
 ## Data retention and control (matches PRIVACY.md and docs/privacy.html)
-- Saved attendance data (`chrome.storage.local`, keys `svyasaAttendance` and `svyasaView`) is **replaced when the numbers change** and otherwise **stays until the student clears it**.
-- To clear: **Clear saved data** in the toolbar popup (two-step confirm), or uninstall.
-- Shared computers: the extension cannot tell when a different student logs in; the student must log out of the portal and clear saved data. This is stated in the popup, the privacy policy and the listing.
+- Everything is kept in `chrome.storage.local`: `svyasaAttendance`, `svyasaView`, `svyasaLedger` (read history and calendar records), `svyasaScores` (CIA and University Exam), `svyasaGuard` (random salt and hash), and the setting `svyasaSettings` (Auto-read calendar days).
+- It stays until the student clears it. **Clear saved data** (panel footer and popup, two-step confirm) removes the first five keys; the on/off setting is kept. Uninstalling removes everything.
+- If the portal's display name stops matching the saved hash, the panel asks "Different student detected. Start a new record?" and saves nothing until answered.
+- Shared computers: log out of the portal and clear saved data when done. This is stated in the panel, the popup, the policy and the listing.

@@ -29,18 +29,20 @@ function render(data, view) {
     return;
   }
   const rows = svCaptureRows(content);
-  content.innerHTML = svReportHTML(subs, { animate: !rendered });
+  content.innerHTML = svAllMode(subs, { animate: !rendered }); // the same view as the in-page panel
   rendered = true;
   svApplyWidths(content);
   svRestoreRows(content, rows);
   const f = svFreshness(data.scrapedAt);
   const filtered = svViewFiltered(view);
   content.classList.toggle('sv-muted', filtered); // verdict muted while a filtered view is on screen
-  updated.textContent = filtered ? `Filtered view on the portal. Showing your last full data from ${svWhen(data.scrapedAt)}.` : f.label;
+  updated.textContent = filtered ? `Filtered view on the portal. Showing your last full read from ${svWhen(data.scrapedAt)}.` : f.label;
   openBtn.innerHTML = `${f.stale || filtered ? 'Refresh in portal' : 'Open portal'}${svIcon('external', 16)}`;
 }
 
 const draw = () => render(latest.data, latest.view);
+
+try { chrome.runtime.sendMessage({ type: 'vk-recheck' }); } catch (_) { /* the toolbar badge is refreshed next time */ }
 
 chrome.storage.local.get(['svyasaAttendance', 'svyasaView'], (result) => {
   if (chrome.runtime.lastError) {
