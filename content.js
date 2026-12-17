@@ -235,7 +235,8 @@ function recordFull(data) {
   const key = JSON.stringify([snap.tk, snap.pr, snap.na, snap.s]);
   if (key === lastRecordedKey) return;
   lastRecordedKey = key;
-  svLedgerUpdate((L) => svRecordSnapshot(L, snap)).then(({ ledger, result }) => {
+  svLedgerUpdate((L) => svRecordSnapshot(L, snap), () => clearGate.isBlocked()).then(({ ledger, result }) => {
+    if (!result) return;
     ledgerData = ledger;
     if (!visit || result.added) visit = { added: result.added, diff: result.diff };
     renderPanel();
@@ -255,6 +256,7 @@ const calInput = () => { lastInput = Date.now(); if (calUI.running) calAbort = t
 document.addEventListener('pointerdown', calInput, true);
 document.addEventListener('keydown', calInput, true);
 document.addEventListener('change', calInput, true);
+document.addEventListener('click', (e) => { if (e.isTrusted) calInput(); }, true); // a screen reader or switch can activate without pointerdown; clicks made by script are untrusted
 window.addEventListener('hashchange', calInput);
 const calSleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const dayCells = () => Array.from(document.querySelectorAll('mwl-calendar-month-cell.cal-in-month.cal-has-events'));
@@ -321,7 +323,7 @@ function recordCalendar(course, cal) {
   const key = course + JSON.stringify(cal);
   if (key === lastCalKey) return;
   lastCalKey = key;
-  svLedgerUpdate((L) => svMergeDays(L, course, cal)).then(({ ledger }) => { ledgerData = ledger; renderPanel(); });
+  svLedgerUpdate((L) => svMergeDays(L, course, cal), () => clearGate.isBlocked()).then(({ ledger, result }) => { if (result === null) return; ledgerData = ledger; renderPanel(); });
 }
 
 const selectedText = (sel) => String(sel.options[sel.selectedIndex]?.textContent || '').trim();

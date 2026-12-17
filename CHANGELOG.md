@@ -21,4 +21,8 @@ Fixed
 - Updating from a version before 1.2 drops the old unlabelled attendance record (its owner is unknown); the next visit to My Attendance reads it again. Later updates keep your saved data.
 - Percentages are truncated everywhere (never rounded up), and the status colours use integer comparisons.
 - Present, Absent and not-read days differ by shape as well as colour.
+- Clear saved data waits for a write that is already running and stops the page writing it back; it also works when only marks or the history were saved.
+- A click from a screen reader or switch now stops the calendar auto-read like a mouse click does.
+- Stored calendar records that are malformed are ignored.
+- The correction line shows the exact change cut to one decimal (43/59 to 44/59 is +1.6%). It can differ by 0.1 from subtracting the two truncated percentages shown on the bars (72.8% to 74.5%).
 Permissions: unchanged (`storage` only, one host path). No network requests, no remote code.

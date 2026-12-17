@@ -401,7 +401,7 @@ function svApplyWidths(root) {
   root.querySelectorAll('[data-cols]').forEach((el) => { el.style.gridTemplateColumns = el.dataset.cols.split(' ').map((x) => `${x}fr`).join(' '); });
   root.querySelectorAll('[data-w]').forEach((el) => { el.style.setProperty('--w', String(Number(el.dataset.w) / 100)); }); // bars scale from the left (transform), never animate width
   root.querySelectorAll('[data-l]').forEach((el) => { el.style.left = `${el.dataset.l}%`; });
-  root.querySelectorAll('[data-t]').forEach((el) => { el.style.top = `${el.dataset.t}px`; });
+  root.querySelectorAll('.sv-pin[data-t]').forEach((el) => { el.style.top = `${el.dataset.t}px`; });
   root.querySelectorAll('[data-h]').forEach((el) => { el.style.height = `${el.dataset.h}px`; });
   root.querySelectorAll('[data-i]').forEach((el) => { el.style.setProperty('--i', el.dataset.i); });
 }
@@ -482,7 +482,9 @@ const SV_CLEAR_NOTE_SHORT = "Clears this extension's saved data on this browser 
 
 /** The one clear action, used by both the popup and the panel. Listeners in every tab react to the removal. */
 function svClearData() {
-  chrome.storage.local.remove(SV_DATA_KEYS);
+  const run = () => new Promise((resolve) => chrome.storage.local.remove(SV_DATA_KEYS, resolve));
+  // same lock as ledger writes: a write that is already running finishes first, so it cannot land after the clear
+  return typeof navigator !== 'undefined' && navigator.locks ? navigator.locks.request('svyasa-ledger', run) : run();
 }
 
 /** Two-step button: first click arms it, a second click within `delay` ms runs `clear`; otherwise it reverts. */
@@ -510,8 +512,8 @@ function svClearGate() {
     isBlocked: () => blocked,
     // call with chrome.storage.onChanged `changes`; true if this was a clear (data key removed)
     onChange(changes) {
-      const c = changes && changes.svyasaAttendance;
-      if (c && c.newValue === undefined) { blocked = true; return true; }
+      const gone = changes && SV_DATA_KEYS.some((k) => changes[k] && changes[k].newValue === undefined && changes[k].oldValue !== undefined);
+      if (gone) { blocked = true; return true; }
       return false;
     },
     release() { blocked = false; },

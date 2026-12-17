@@ -173,5 +173,10 @@ t('short panel note is the specified wording', () => {
   eq(panelEnv(fakeStorage({})).ctx.SV_CLEAR_NOTE_SHORT, "Clears this extension's saved data on this browser only. If you share this computer, log out and clear it when done.");
 });
 
+t('clear gate trips when only scores or the ledger were saved (no attendance record)', () => {
+  const g = k.svClearGate();
+  eq(g.onChange({ svyasaScores: { oldValue: { a: 1 } } }), true); eq(g.isBlocked(), true); g.release();
+  eq(g.onChange({ svyasaLedger: { oldValue: { v: 1 }, newValue: { v: 1 } } }), false); eq(g.isBlocked(), false);
+});
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

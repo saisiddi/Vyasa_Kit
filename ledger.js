@@ -9,9 +9,23 @@ const SV_NDAY_BANNER = 3;      // working days without a change before the "N wo
 
 const svLedgerEmpty = () => ({ v: 1, snaps: [], days: {}, seen: 0 });
 /** Anything that is not a well-formed ledger becomes an empty one (never trust stored data blindly). */
+/** Keep only well-formed days: date key, 1 to 12 classes, a P/A string whose length equals the count. */
+function svSaneDays(days) {
+  const out = {};
+  for (const [course, m] of Object.entries(days)) {
+    if (!m || typeof m !== 'object') continue;
+    const o = {};
+    for (const [k, v] of Object.entries(m)) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(k) || !v || !Number.isInteger(v.n) || v.n < 1 || v.n > 12) continue;
+      o[k] = typeof v.s === 'string' && /^[PA]+$/.test(v.s) && v.s.length === v.n ? { n: v.n, s: v.s } : { n: v.n };
+    }
+    if (Object.keys(o).length) out[course] = o;
+  }
+  return out;
+}
 function svLedgerSane(x) {
   if (!x || x.v !== 1 || !Array.isArray(x.snaps) || typeof x.days !== 'object' || x.days === null) return svLedgerEmpty();
-  return { v: 1, snaps: x.snaps.filter((s) => s && Number.isFinite(s.t) && Number.isFinite(s.tk) && Number.isFinite(s.pr) && s.s && typeof s.s === 'object'), days: x.days, seen: Number.isFinite(x.seen) ? x.seen : 0 };
+  return { v: 1, snaps: x.snaps.filter((s) => s && Number.isFinite(s.t) && Number.isFinite(s.tk) && Number.isFinite(s.pr) && s.s && typeof s.s === 'object'), days: svSaneDays(x.days), seen: Number.isFinite(x.seen) ? x.seen : 0 };
 }
 
 // ── Snapshots and diffs ────────────────────────────────────────────
@@ -57,7 +71,7 @@ function svWhy(d) {
     case 'present-only': return `Present rose by ${d.dP} with no new classes held (a correction).${same}`;
     case 'all-present': return `${svCount(d.dT, 'new class')} held, all attended.${same}`;
     case 'all-absent': return `${svCount(d.dT, 'new class')} held, none attended.${same}`;
-    default: return `${svCount(d.dT, 'new class')} held, ${d.dP} attended.${same}`;
+    default: return d.dP > d.dT ? `${svCount(d.dT, 'new class')} held; present rose by ${d.dP}, more than the new classes (a past correction too).${same}` : `${svCount(d.dT, 'new class')} held, ${d.dP} attended.${same}`;
   }
 }
 
@@ -196,10 +210,11 @@ async function svGuardCheck(stored, name) {
 }
 
 // ── Storage (callback API wrapped once; the lock keeps two tabs from overwriting each other) ──
-function svLedgerUpdate(mutator) {
+function svLedgerUpdate(mutator, blocked) {
   const run = () => new Promise((resolve) => {
     chrome.storage.local.get(SV_LEDGER_KEY, (r) => {
       const ledger = svLedgerSane(r && r[SV_LEDGER_KEY]);
+      if (blocked && blocked()) { resolve({ ledger, result: null }); return; } // the student just cleared the data: write nothing back
       const result = mutator(ledger);
       svThin(ledger);
       chrome.storage.local.set({ [SV_LEDGER_KEY]: ledger }, () => { void chrome.runtime?.lastError; resolve({ ledger, result }); });

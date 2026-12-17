@@ -16,7 +16,7 @@ const chromeStub = { runtime: {}, storage: { local: {
 } } };
 const navigatorStub = { locks: { request: (_n, fn) => { const p = chain.then(fn); chain = p.catch(() => {}); return p; } } };
 const k = vm.runInNewContext(read('shared.js') + '\n' + read('detect-view.js') + '\n' + read('ledger.js') +
-  '\n({ svMakeSnap, svSnapSame, svClassify, svDiff, svWhy, svCorrections, svLatestCorrections, svDeltaPct, svRecentChanges, svRecordSnapshot, svWorkingDays, svBanner, svMergeDays, svThin, svLedgerSane, svLedgerEmpty, svLedgerUpdate, svHashName, svGuardCheck, svReadDisplayName, SV_STALE_MS, svChangesHTML })',
+  '\n({ svMakeSnap, svSnapSame, svClassify, svDiff, svWhy, svSaneDays, svCorrections, svLatestCorrections, svDeltaPct, svRecentChanges, svRecordSnapshot, svWorkingDays, svBanner, svMergeDays, svThin, svLedgerSane, svLedgerEmpty, svLedgerUpdate, svHashName, svGuardCheck, svReadDisplayName, SV_STALE_MS, svChangesHTML })',
   { chrome: chromeStub, navigator: navigatorStub, crypto: nodeCrypto.webcrypto, TextEncoder, Date });
 
 let pass = 0, fail = 0;
@@ -184,6 +184,21 @@ t('corrections: also listed under Recent changes', () => {
   if (!k.svChangesHTML(L).includes('DD: 1 past class changed to present (+1.6%)')) throw new Error('missing in Recent changes');
 });
 
+t('sanitize: stored days are clamped (count 1-12, P/A string of the same length, date keys)', () => {
+  const d = k.svSaneDays({ FDS: { '2026-12-01': { n: 1, s: 'P' }, '2026-12-02': { n: 1e9, s: 'P' }, '2026-12-03': { n: 2, s: 'PX' }, '2026-12-04': { n: 2, s: 'P' }, bad: { n: 1 } }, XX: 5 });
+  eq(d, { FDS: { '2026-12-01': { n: 1, s: 'P' }, '2026-12-03': { n: 2 }, '2026-12-04': { n: 2 } } });
+});
+t('why: present rising by more than the new classes is not described as all attended', () => {
+  const w = k.svWhy(k.svDiff(snap(1, [['DD', 59, 43]]), snap(2, [['DD', 60, 46]])));
+  if (/3 attended/.test(w) || !/present rose by 3/.test(w)) throw new Error(w);
+});
+t('ledger write is skipped while the clear gate is up', async () => {
+  const before = setCalls;
+  const r = await k.svLedgerUpdate((L) => { L.seen = 5; return 'x'; }, () => true);
+  eq(r.result, null); eq(setCalls, before);
+  const r2 = await k.svLedgerUpdate((L) => 'y', () => false);
+  eq(r2.result, 'y');
+});
 (async () => {
   for (const [name, fn] of tests) { try { await fn(); pass++; console.log('ok   ' + name); } catch (e) { fail++; console.log('FAIL ' + name + '\n     ' + e.message); } }
   console.log(`\n${pass} passed, ${fail} failed`);

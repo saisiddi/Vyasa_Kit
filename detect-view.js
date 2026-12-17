@@ -225,7 +225,7 @@ function svCreateSettler({ sig, ready, setT = setTimeout, now = Date.now, interv
 // ── Calendar View (passive, v1.2) ──────────────────────────────────
 // Course + Calendar View is an angular-calendar month grid: each day with classes has `.cal-day-badge` (the number of
 // classes that day); a day the student has clicked open lists one `.cal-event-title` per class, "Present" or "Absent".
-// We only read what is rendered; we never click anything.
+// This file only reads what is rendered; the calendar auto-read that opens day cells lives in content.js.
 const SV_MONTH_YEAR = new RegExp('^(' + SV_MONTHS.join('|') + ')\\s+(\\d{4})$', 'i');
 
 /** {year, month (1-12), days:[{d, n, s}]} for the month on screen, or null. `s` = "PAA" style status string, only when the day's list is open and matches the badge. */
