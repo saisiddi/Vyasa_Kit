@@ -570,7 +570,8 @@ await check('A15', 'Corrections banner: a stored snapshot one present class lowe
 
 await check('A14', 'All Courses: the overall line under the headline equals the page totals (truncated %), appears once, nothing duplicated at the bottom', async () => {
   await toAll(); await sleep(800);
-  const pg = (await settlePage('subjects'))?.pg || { rows: [] };
+  let pg = { rows: [] };
+  for (let k = 0; k < 6 && !pg.rows.length; k++) { pg = (await settlePage('subjects'))?.pg || { rows: [] }; if (!pg.rows.length) await sleep(1500); }
   const T = sum(pg.rows, 'taken'), P = sum(pg.rows, 'present');
   const want = `Overall ${(Math.floor((1000 * P) / T) / 10).toFixed(1)}% \u00b7 ${P} of ${T} classes`;
   await until(async () => (await page.run(() => document.querySelectorAll('#sv-panel .sv-overall').length)) === 1, 4000, 200);
