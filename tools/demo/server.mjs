@@ -6,7 +6,7 @@ import path from 'node:path';
 
 const root = path.resolve(import.meta.dirname, '../..');
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.json': 'application/json' };
-const BLOCKED = /^\/(\.git|private|research|dist|video)(\/|$)/;
+const BLOCKED = /^\/(\.git|private|research|dist)(\/|$)/;
 
 export function startServer(port = 8765) {
   const manifest = JSON.parse(fs.readFileSync(path.join(root, 'manifest.json'), 'utf8'));

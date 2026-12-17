@@ -3,8 +3,6 @@ dist/
 node_modules/
 .env*
 private/
-video/
-*.mp4
 dist-old/
 cws.env
 *.cws.env
