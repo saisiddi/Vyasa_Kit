@@ -1,0 +1,8 @@
+{
+  "name": "vyasa-kit",
+  "private": true,
+  "description": "Release tooling only. The extension has no runtime dependencies.",
+  "devDependencies": {
+    "chrome-webstore-upload-cli": "^4.0.2"
+  }
+}
