@@ -180,7 +180,9 @@
 .sv-res-pct { font-weight: 500; font-size: 18px; color: var(--c); text-align: right; }
 .sv-res-note { grid-column: 1 / -1; font-size: 12px; color: var(--sv-text-2); }
 .sv-res-note .sv-i { color: var(--c); margin-right: 4px; }
-.sv-overall { font-size: 12px; color: var(--sv-text-2); padding-bottom: 8px; }
+.sv-overall { font-size: 12px; color: var(--sv-text-2); margin: -4px 0 8px; }
+.sv-correct { margin: 0 0 8px; border-left-color: var(--sv-info); font-size: 12px; }
+.sv-help { font-size: 12px; color: var(--sv-text-2); margin: 0 0 12px; }
 .sv-rule-note { font-size: 12px; color: var(--sv-text-2); padding: 0 0 16px; }
 
 /* ── Bars for one subject by month, and CIA marks ──────────────── */

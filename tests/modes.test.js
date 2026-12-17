@@ -87,6 +87,18 @@ t('page text is escaped everywhere', () => {
   const all = k.svCiaMode({ rows: [{ name: evil, att: 80, ia1: 1, ia2: 2, ia20: 1 }] }) + k.svUniMode({ courses: [{ code: evil, title: evil, grade: evil, gp: 1, credits: 1 }] }) + k.svBarItem(evil, 1, 2);
   lacks(all, '<img');
 });
+t('all-courses mode: overall line sits right under the headline (once, as text), expanded rows explain Attend next, corrections banner is above the list', () => {
+  const subs = [{ name: 'Alpha', code: 'AAA', present: 9, total: 10 }, { name: 'Beta', code: 'BBB', present: 6, total: 10 }, { name: 'Gamma', code: 'CCC', present: 3, total: 4 }, { name: 'Delta', code: 'DDD', present: 749, total: 1000 }];
+  const h = k.svAllMode(subs, { corrections: ['DDD: 1 past class changed to present (+1.6%)'] });
+  has(h, '<p class="sv-overall">Overall 74.9% · 767 of 1024 classes</p>');
+  if (h.split('class="sv-overall"').length !== 2) throw new Error('overall line must appear exactly once');
+  if (h.indexOf('class="sv-headline"') > h.indexOf('class="sv-overall"') || h.indexOf('class="sv-overall"') > h.indexOf('class="sv-counts"')) throw new Error('overall line is not under the headline');
+  lacks(h, 'Each subject counts on its own');
+  has(h, 'Attend next = a new class you attend. A teacher correcting a past absence adds more (+1/taken).');
+  has(h, 'class="sv-notice sv-correct"'); has(h, 'DDD: 1 past class changed to present (+1.6%)');
+  if (h.indexOf('sv-correct') > h.indexOf('By subject, worst first')) throw new Error('banner must be above the subject list');
+  lacks(k.svAllMode(subs), 'sv-correct');
+});
 t('all-courses mode: headline counts subjects below 75%, worst named with classes needed, worst-first rows, per-subject margins, no overall badge', () => {
   const subs = [{ name: 'Alpha Studies', code: 'AAA111', present: 9, total: 10 }, { name: 'Beta Lab', code: 'BBB222', present: 6, total: 10 }, { name: 'Gamma Theory', code: 'CCC333', present: 3, total: 4 }, { name: 'Delta', code: 'DDD444', present: 749, total: 1000 }];
   const h = k.svAllMode(subs);

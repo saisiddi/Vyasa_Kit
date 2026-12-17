@@ -16,7 +16,7 @@ const chromeStub = { runtime: {}, storage: { local: {
 } } };
 const navigatorStub = { locks: { request: (_n, fn) => { const p = chain.then(fn); chain = p.catch(() => {}); return p; } } };
 const k = vm.runInNewContext(read('shared.js') + '\n' + read('detect-view.js') + '\n' + read('ledger.js') +
-  '\n({ svMakeSnap, svSnapSame, svClassify, svDiff, svWhy, svRecentChanges, svRecordSnapshot, svWorkingDays, svBanner, svMergeDays, svThin, svLedgerSane, svLedgerEmpty, svLedgerUpdate, svHashName, svGuardCheck, svReadDisplayName, SV_STALE_MS, svChangesHTML })',
+  '\n({ svMakeSnap, svSnapSame, svClassify, svDiff, svWhy, svCorrections, svLatestCorrections, svDeltaPct, svRecentChanges, svRecordSnapshot, svWorkingDays, svBanner, svMergeDays, svThin, svLedgerSane, svLedgerEmpty, svLedgerUpdate, svHashName, svGuardCheck, svReadDisplayName, SV_STALE_MS, svChangesHTML })',
   { chrome: chromeStub, navigator: navigatorStub, crypto: nodeCrypto.webcrypto, TextEncoder, Date });
 
 let pass = 0, fail = 0;
@@ -36,7 +36,7 @@ t('decision table: ordered, first match wins', () => {
 t('diff: totals, per-subject changes, percentage before and after (truncated)', () => {
   const d = k.svDiff(snap(1, [['AA', 10, 8], ['BB', 10, 10]]), snap(2, [['AA', 12, 9], ['BB', 10, 10]]));
   eq([d.dT, d.dP, d.rule, d.before, d.after], [2, 1, 'mixed', '90.0%', '86.3%']);
-  eq(d.subs, [{ k: 'AA', dT: 2, dP: 1, rule: 'mixed' }]);
+  eq(d.subs, [{ k: 'AA', dT: 2, dP: 1, rule: 'mixed', was: [10, 8], now: [12, 9] }]);
 });
 t('why: plain facts, including "percentage did not move"', () => {
   const d = k.svDiff(snap(1, [['AA', 10, 10]]), snap(2, [['AA', 12, 12]]));
@@ -158,6 +158,30 @@ t('content.js: every storage write sits behind the guard (writesAllowed) and the
   }
   if (!c.includes('if (writesAllowed()) { safeStorageSet({ svyasaAttendance')) throw new Error('commit not guarded');
   for (const f of ['content.js', 'ledger.js', 'scores.js']) if (/marks\s*card|\busn\b/i.test(read(f).replace(/the USN is never read/gi, '').replace(/The USN is never read\./g, ''))) throw new Error(f + ' mentions USN or Marks Card');
+});
+
+const fix = (a, b) => k.svCorrections(k.svDiff(snap(1, [['DD', ...a]]), snap(2, [['DD', ...b]])));
+t('corrections: present up, 43/59 -> 44/59 = +1.6% (cut, not rounded)', () => eq(fix([59, 43], [59, 44]), ['DD: 1 past class changed to present (+1.6%)']));
+t('corrections: several at once, 43/59 -> 45/59 = +3.3%', () => eq(fix([59, 43], [59, 45]), ['DD: 2 past classes changed to present (+3.3%)']));
+t('corrections: present down, 44/59 -> 43/59 = \u22121.6%', () => eq(fix([59, 44], [59, 43]), ['DD: 1 past class changed to absent (\u22121.6%)']));
+t('corrections: held classes down, 44/59 -> 44/58 = +1.2%', () => eq(fix([59, 44], [58, 44]), ['DD: 1 class removed or marked Not Applicable (+1.2%)']));
+t('corrections: two classes removed, 44/59 -> 44/57', () => eq(fix([59, 44], [57, 44]), ['DD: 2 classes removed or marked Not Applicable (+2.6%)']));
+t('corrections: new classes held are not corrections; unchanged is empty', () => { eq(fix([59, 43], [60, 44]), []); eq(fix([59, 43], [59, 43]), []); });
+t('corrections: one line per corrected subject', () => {
+  const d = k.svDiff(snap(1, [['AA', 10, 5], ['BB', 59, 43], ['CC', 8, 8]]), snap(2, [['AA', 10, 6], ['BB', 59, 44], ['CC', 8, 8]]));
+  eq(k.svCorrections(d), ['AA: 1 past class changed to present (+10.0%)', 'BB: 1 past class changed to present (+1.6%)']);
+});
+t('corrections: shown only while the latest read made the latest snapshot ("until the next full read")', () => {
+  const L = k.svLedgerEmpty ? k.svLedgerEmpty() : { v: 1, snaps: [], seen: 0, days: {} };
+  const a = snap(1000, [['DD', 59, 43]]), b = snap(2000, [['DD', 59, 44]]);
+  k.svRecordSnapshot(L, a); k.svRecordSnapshot(L, b);
+  eq(k.svLatestCorrections(L), ['DD: 1 past class changed to present (+1.6%)']);
+  k.svRecordSnapshot(L, snap(3000, [['DD', 59, 44]])); // next full read, nothing new
+  eq(k.svLatestCorrections(L), []);
+});
+t('corrections: also listed under Recent changes', () => {
+  const L = { v: 1, snaps: [snap(1000, [['DD', 59, 43]]), snap(2000, [['DD', 59, 44]])], seen: 2000, days: {} };
+  if (!k.svChangesHTML(L).includes('DD: 1 past class changed to present (+1.6%)')) throw new Error('missing in Recent changes');
 });
 
 (async () => {

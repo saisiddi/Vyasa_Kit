@@ -524,7 +524,7 @@ function buildPanelHTML() {
   return `
     ${headerHTML(true)}
     ${noticeHTML()}
-    ${svAllMode(subs, { animate: !hasAnimated })}
+    ${svAllMode(subs, { animate: !hasAnimated, corrections: svLatestCorrections(ledgerData) })}
     ${footerHTML()}`;
 }
 

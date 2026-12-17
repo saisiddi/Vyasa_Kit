@@ -108,7 +108,7 @@ await check('A1b', 'All Courses bars: every bar % and need/skip number, the tile
   await toAll(); await sleep(800);
   const pg = (await settlePage('subjects'))?.pg || { rows: [] };
   // independent integer arithmetic: meets iff present*100 >= 75*taken; skip floored, need ceiled
-  const exp = pg.rows.map((r) => { const d = 100 * r.present - 75 * r.taken; return { pct: (Math.floor((1000 * r.present) / r.taken) / 10).toFixed(1) + '%', w: String(Math.min(100, Math.floor((100 * r.present) / r.taken))), m: d < 0 ? '−' + Math.ceil(-d / 25) + ' need' : d > 0 ? '+' + Math.floor(d / 75) + ' skip' : '0 spare', mar: d < 0 ? -Math.ceil(-d / 25) : Math.floor(d / 75), tone: d < 0 ? 'low' : d === 0 ? 'edge' : 'ok' }; });
+  const exp = pg.rows.map((r) => { const d = 100 * r.present - 75 * r.taken; return { pct: (Math.floor((1000 * r.present) / r.taken) / 10).toFixed(1) + '%', w: String(Math.min(100, Math.floor((100 * r.present) / r.taken))), m: d < 0 ? '−' + Math.ceil(-d / 25) + ' need' : d >= 75 ? '+' + Math.floor(d / 75) + ' skip' : '0 spare', mar: d < 0 ? -Math.ceil(-d / 25) : Math.floor(d / 75), tone: d < 0 ? 'low' : d === 0 ? 'edge' : 'ok' }; });
   await until(async () => (await page.run(() => document.querySelectorAll('#sv-panel .sv-arow').length)) === exp.length, 4000, 200);
   const got = await page.run(() => ({ rows: Array.from(document.querySelectorAll('#sv-panel .sv-arow')).map((li) => ({ pct: li.querySelector('.sv-abar-pct').textContent.trim(), m: li.querySelector('.sv-amargin').textContent.trim(), w: li.querySelector('.sv-abar-fill').dataset.w, cls: li.className })), counts: Array.from(document.querySelectorAll('#sv-panel .sv-count-n')).map((e) => +e.textContent), head: document.querySelector('#sv-panel .sv-allmode .sv-headline')?.textContent.trim(), marker: !!document.querySelector('#sv-panel .sv-arow .sv-bar-target'), badge: !!document.querySelector('#sv-panel .sv-overall-pct') }));
   const key = (x) => x.pct + '|' + x.m;
@@ -120,7 +120,7 @@ await check('A1b', 'All Courses bars: every bar % and need/skip number, the tile
   const head = got.head === `${n.low} of ${exp.length} ${exp.length === 1 ? 'subject' : 'subjects'} below 75%`;
   await page.shot(path.join(EVID, 'mode-all-courses.png'));
   const ok = exp.length > 0 && same2 && sorted && widths && counts && head && got.marker && !got.badge;
-  return { ok, why: ok ? '' : `rows=${exp.length}/${got.rows.length} valuesEqual=${same2} worstFirst=${sorted} barWidths=${widths} tileCounts=${counts} headline=${head} marker=${got.marker} overallBadgeGone=${!got.badge}` };
+  const ek = exp.map(key).sort(), gk = got.rows.map(key).sort(); return { ok, why: ok ? '' : `diff=${JSON.stringify(ek.filter((k, i) => k !== gk[i]).map((k) => 'page ' + k))}/${JSON.stringify(gk.filter((k, i) => k !== ek[i]).map((k) => 'panel ' + k))} rows=${exp.length}/${got.rows.length} valuesEqual=${same2} worstFirst=${sorted} barWidths=${widths} tileCounts=${counts} headline=${head} marker=${got.marker} overallBadgeGone=${!got.badge}` };
 });
 
 await check('A1c', 'Attend next / Miss next per subject equal values computed from the page table; the warning is on exactly the subjects that would drop below 75%', async () => {
@@ -535,6 +535,23 @@ const tabWalk = async () => {
   }
   return out;
 };
+await check('A14', 'All Courses: the overall line under the headline equals the page totals (truncated %), appears once, nothing duplicated at the bottom', async () => {
+  await toAll(); await sleep(800);
+  const pg = (await settlePage('subjects'))?.pg || { rows: [] };
+  const T = sum(pg.rows, 'taken'), P = sum(pg.rows, 'present');
+  const want = `Overall ${(Math.floor((1000 * P) / T) / 10).toFixed(1)}% \u00b7 ${P} of ${T} classes`;
+  await until(async () => (await page.run(() => document.querySelectorAll('#sv-panel .sv-overall').length)) === 1, 4000, 200);
+  const got = await page.run(() => {
+    const p = document.getElementById('sv-panel'), o = p.querySelectorAll('.sv-overall'), h = p.querySelector('.sv-headline'), c = p.querySelector('.sv-counts');
+    const after = (a, b) => !!(a && b && (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING));
+    const r = o[0] && o[0].getBoundingClientRect();
+    return { n: o.length, text: o[0] && o[0].textContent.trim(), underHeadline: after(h, o[0]) && after(o[0], c), bottom: /Each subject counts on its own/.test(p.textContent), help: /Attend next = a new class you attend\. A teacher correcting a past absence adds more \(\+1\/taken\)\./.test(p.textContent), top: r && Math.round(r.top) };
+  });
+  await page.shot(path.join(EVID, 'overall.png'));
+  const ok = T > 0 && got.n === 1 && got.text === want && got.underHeadline && !got.bottom;
+  return { ok, note: `${want} (page ${P} of ${T})`, why: ok ? '' : `want="${want}" got="${got.text}" count=${got.n} underHeadline=${got.underHeadline} duplicateAtBottom=${got.bottom}` };
+});
+
 await check('A13', 'accessibility in every panel mode (dark): AA contrast, tab order top to bottom, visible focus ring on every stop, no horizontal scroll at 320 px wide (reflow), targets >= 24 px', async () => {
   const bad = []; const detail = [];
   await openPanel();

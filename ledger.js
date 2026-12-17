@@ -41,7 +41,7 @@ function svDiff(prev, next) {
   for (const k of new Set([...Object.keys(prev.s), ...Object.keys(next.s)])) {
     const p = prev.s[k] || [0, 0], n = next.s[k] || [0, 0];
     const dt = n[0] - p[0], dp = n[1] - p[1];
-    if (dt || dp) subs.push({ k, dT: dt, dP: dp, rule: svClassify(dt, dp) });
+    if (dt || dp) subs.push({ k, dT: dt, dP: dp, rule: svClassify(dt, dp), was: p, now: n });
   }
   return { t: next.t, from: prev.t, dT, dP, dNA, rule: svClassify(dT, dP, dNA), before: svPctDown(prev.pr, prev.tk), after: svPctDown(next.pr, next.tk), subs };
 }
@@ -61,12 +61,38 @@ function svWhy(d) {
   }
 }
 
+/** Percentage-point change of one subject, exact integer maths, cut toward zero at one decimal: 43/59 -> 44/59 is +1.6 (not +1.7). -> "+1.6%" / "\u22121.6%" / "0.0%". */
+function svDeltaPct(was, now) {
+  if (!(was[0] > 0) || !(now[0] > 0)) return '';
+  const t = Math.trunc((1000 * (now[1] * was[0] - was[1] * now[0])) / (was[0] * now[0]));
+  return `${t > 0 ? '+' : t < 0 ? '\u2212' : ''}${(Math.abs(t) / 10).toFixed(1)}%`;
+}
+
+/** One line per subject whose past numbers were corrected: held classes unchanged and present up or down, or held classes down. Uses the decision table (svClassify). */
+function svCorrections(diff) {
+  const out = [];
+  for (const x of diff ? diff.subs : []) {
+    const pct = svDeltaPct(x.was, x.now), tail = pct ? ` (${pct})` : '';
+    if (x.rule === 'present-only') out.push(`${x.k}: ${x.dP} past ${x.dP === 1 ? 'class' : 'classes'} changed to present${tail}`);
+    else if (x.rule === 'decrease' && x.dT === 0) out.push(`${x.k}: ${-x.dP} past ${x.dP === -1 ? 'class' : 'classes'} changed to absent${tail}`);
+    else if (x.rule === 'decrease' && x.dT < 0) out.push(`${x.k}: ${-x.dT} ${x.dT === -1 ? 'class' : 'classes'} removed or marked Not Applicable${tail}`);
+  }
+  return out;
+}
+
+/** The corrections of the latest read, shown until the next full read: only while the ledger's last read is the one that made the latest snapshot. */
+function svLatestCorrections(ledger) {
+  const n = ledger && ledger.snaps.length;
+  if (!n || n < 2 || ledger.seen !== ledger.snaps[n - 1].t) return [];
+  return svCorrections(svDiff(ledger.snaps[n - 2], ledger.snaps[n - 1]));
+}
+
 /** Newest first, consecutive snapshots only, unchanged pairs left out. Inferred from snapshots. */
 function svRecentChanges(ledger, limit = 8) {
   const out = [];
   for (let i = ledger.snaps.length - 1; i > 0 && out.length < limit; i--) {
     const d = svDiff(ledger.snaps[i - 1], ledger.snaps[i]);
-    if (d.rule !== 'unchanged') out.push({ ...d, why: svWhy(d) });
+    if (d.rule !== 'unchanged') out.push({ ...d, why: svWhy(d), fixes: svCorrections(d) });
   }
   return out;
 }
@@ -188,6 +214,6 @@ function svChangesHTML(ledger, limit = 5) {
   if (!list.length) return '';
   const sign = (n) => (n >= 0 ? '+' : '') + n;
   const items = list.map((c) => `<li><div class="sv-chg-when">${svEsc(svWhen(c.t))} · ${svEsc(c.before === c.after ? c.after : `${c.before} → ${c.after}`)}</div>
-    <div>${svEsc(c.why)}</div>${c.subs.length ? `<div class="sv-chg-subs">${c.subs.map((x) => svEsc(`${x.k} ${sign(x.dT)} held, ${sign(x.dP)} present`)).join(' · ')}</div>` : ''}</li>`).join('');
+    <div>${svEsc(c.why)}</div>${c.fixes.length ? `<div class="sv-chg-subs">${c.fixes.map(svEsc).join(' · ')}</div>` : ''}${c.subs.length ? `<div class="sv-chg-subs">${c.subs.map((x) => svEsc(`${x.k} ${sign(x.dT)} held, ${sign(x.dP)} present`)).join(' · ')}</div>` : ''}</li>`).join('');
   return `<details class="sv-changes"><summary>Recent changes <span class="sv-tag">inferred from your visits</span></summary><ol>${items}</ol></details>`;
 }

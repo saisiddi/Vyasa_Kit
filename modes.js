@@ -220,6 +220,7 @@ function svAllRow(sub, i) {
     <div class="sv-plan" id="${id}" hidden>
       <p class="sv-plan-name">${svEsc(sub.name)}: taken ${sub.total} · present ${sub.present} · absent ${sub.total - sub.present}</p>
       ${fullNext}
+      <p class="sv-help">Attend next = a new class you attend. A teacher correcting a past absence adds more (+1/taken).</p>
       <div class="sv-stepper" role="group" aria-label="Number of classes">
         <button class="sv-step" type="button" data-d="-1" aria-label="Fewer classes">${svIcon('minus', 16)}</button>
         <span class="sv-n" aria-live="polite"><b>1</b> class</span>
@@ -245,11 +246,12 @@ function svAllMode(subs, opts = {}) {
   const tile = (tone, num, label) => `<li class="sv-count sv-tone-${tone}"><span class="sv-count-n">${num}</span><span class="sv-count-l">${label}</span></li>`;
   return `<section class="sv-mode sv-allmode${opts.animate ? ' sv-grow' : ''}" aria-label="Attendance by subject">
     <h2 class="sv-headline">${n.low} of ${M} ${svPlural(M, 'subject', 'subjects')} below ${MIN_PERCENT}%</h2>
+    <p class="sv-overall">Overall ${svPctDown(P, T)} \u00b7 ${P} of ${T} classes</p>
     <p class="sv-subline">${svEsc(worst)}</p>
     <ul class="sv-counts" aria-label="Subjects by status">${tile('low', n.low, `Below ${MIN_PERCENT}%`)}${tile('edge', n.edge, 'On the line')}${tile('ok', n.ok, 'Safe')}</ul>
+    ${(opts.corrections || []).length ? `<div class="sv-notice sv-correct" role="status">${opts.corrections.map(svEsc).join('<br>')}</div>` : ''}
     <div class="sv-section-hdr"><h2 class="sv-section-title">By subject, worst first</h2><span class="sv-hint">Tap a subject for more</span></div>
     <ul class="sv-rows sv-arows">${rows.map((r, i) => svAllRow(r.s, i)).join('')}</ul>
-    <p class="sv-overall">Overall ${svPctDown(P, T)} · ${P} of ${T}. Each subject counts on its own.</p>
     <p class="sv-rule-note">${svRuleNote()}</p>
   </section>`;
 }

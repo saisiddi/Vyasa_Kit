@@ -8,6 +8,7 @@ New
 - Attendance Book: a read history, change banners, and a salted-hash guard that asks "Different student detected. Start a new record?" when another student logs in on the same browser.
 - Toolbar badge: "?" grey (no data or older than 3 days), red count below 75%, amber "!" (one miss would drop a subject below 75%), green "+N" skippable classes; four-line tooltip; ring icon whose arc follows the state. Staleness is re-checked when the popup opens and when a portal page loads (no timers, no new permissions).
 - The toolbar popup shows the same view as the panel.
+- All Courses: the overall line ("Overall 67.7% · 341 of 504 classes") sits under the headline. A one-line banner above the list says when a full read shows a past correction (present up or down, or held classes down), with the exact change; it is also listed under Recent changes. Expanded rows explain "Attend next".
 - New ring logo and icons. No S-VYASA marks.
 Changed
 - Dark theme only. No gradients, glow or shadows; colour means status only.
