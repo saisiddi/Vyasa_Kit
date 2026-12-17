@@ -538,6 +538,36 @@ const tabWalk = async () => {
   }
   return out;
 };
+await check('A15', 'Corrections banner: a stored snapshot one present class lower, then a real full read, shows "<CODE>: 1 past class changed to present (+x.x%)" in the banner and in Recent changes, x.x from an independent calculation; the real ledger is restored', async () => {
+  const original = (await getStore()).svyasaLedger;
+  if (!original || !original.snaps || !original.snaps.length) return { ok: false, why: 'no stored ledger to seed from' };
+  let why = '';
+  try {
+    await toAll(); await sleep(800);
+    const pg = (await settlePage('subjects'))?.pg || { rows: [] };
+    const last = original.snaps[original.snaps.length - 1];
+    const key = Object.keys(last.s).find((k) => last.s[k][1] > 0 && pg.rows.some((r) => r.taken === last.s[k][0] && r.present === last.s[k][1]));
+    if (!key) return { ok: false, why: 'the last stored snapshot does not match the page, so there is no subject to correct' };
+    const [t, p] = last.s[key];
+    const seeded = JSON.parse(JSON.stringify(original));
+    const prev = seeded.snaps[seeded.snaps.length - 1]; prev.s[key] = [t, p - 1]; prev.pr -= 1; prev.t -= 60000;
+    await store.run((L) => new Promise((r) => chrome.storage.local.set({ svyasaLedger: L }, r)), seeded);
+    await reloadFresh(); await toAll();
+    const x = Math.trunc(1000 / t) / 10;                         // independent: (p/t - (p-1)/t) * 100, cut to one decimal
+    const want = `${key}: 1 past class changed to present (+${x.toFixed(1)}%)`;
+    const banner = await until(async () => { const b = await page.run(() => (document.querySelector('#sv-panel .sv-correct') || {}).textContent || ''); return b.includes(want) ? b : null; }, 12000, 300);
+    await page.run(() => { const d = document.querySelector('#sv-panel .sv-changes'); if (d) d.open = true; });
+    const recent = await page.run(() => (document.querySelector('#sv-panel .sv-changes') || {}).textContent || '');
+    await page.shot(path.join(EVID, 'corrections.png'));
+    const ok = !!banner.v && recent.includes(want);
+    why = ok ? '' : `want="${want}" banner="${banner.v || await page.run(() => (document.querySelector('#sv-panel .sv-correct') || {}).textContent || '(none)')}" inRecentChanges=${recent.includes(want)}`;
+    return { ok, note: want, why };
+  } finally {
+    await store.run((L) => new Promise((r) => chrome.storage.local.set({ svyasaLedger: L }, r)), original);   // put the real snapshots back
+    await reloadFresh(); await toAll();
+  }
+});
+
 await check('A14', 'All Courses: the overall line under the headline equals the page totals (truncated %), appears once, nothing duplicated at the bottom', async () => {
   await toAll(); await sleep(800);
   const pg = (await settlePage('subjects'))?.pg || { rows: [] };
